@@ -129,7 +129,7 @@ export default function GameRoom() {
 
   const onDrop = useCallback(
     (sourceSquare: string, targetSquare: string) => {
-      if (!match || match.status !== "active" || !user || !targetSquare) return false;
+      if (!match || match.status !== "active" || !user) return false;
 
       const isWhiteTurn = game.turn() === "w";
       if ((isWhiteTurn && playerColor !== "white") || (!isWhiteTurn && playerColor !== "black")) {
