@@ -128,7 +128,7 @@ export default function GameRoom() {
   };
 
   const onDrop = useCallback(
-    ({ sourceSquare, targetSquare }: { piece: any; sourceSquare: string; targetSquare: string | null }) => {
+    (sourceSquare: string, targetSquare: string) => {
       if (!match || match.status !== "active" || !user || !targetSquare) return false;
 
       const isWhiteTurn = game.turn() === "w";
