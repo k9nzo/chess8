@@ -128,8 +128,8 @@ export default function GameRoom() {
   };
 
   const onDrop = useCallback(
-    ({ sourceSquare, targetSquare }: { piece: any; sourceSquare: string; targetSquare: string | null }) => {
-      if (!match || match.status !== "active" || !user || !targetSquare) return false;
+    (sourceSquare: string, targetSquare: string) => {
+      if (!match || match.status !== "active" || !user) return false;
 
       const isWhiteTurn = game.turn() === "w";
       if ((isWhiteTurn && playerColor !== "white") || (!isWhiteTurn && playerColor !== "black")) {
@@ -226,15 +226,14 @@ export default function GameRoom() {
 
               <div className="rounded-lg overflow-hidden shadow-xl shadow-black/30">
                 <Chessboard
-                  options={{
-                    position: game.fen(),
-                    onPieceDrop: onDrop,
-                    boardOrientation: playerColor as "white" | "black",
-                    boardStyle: { borderRadius: "0.5rem", width: "100%", maxWidth: "560px" },
-                    darkSquareStyle: { backgroundColor: "hsl(145, 25%, 32%)" },
-                    lightSquareStyle: { backgroundColor: "hsl(35, 30%, 72%)" },
-                    animationDurationInMs: 200,
-                  }}
+                  position={game.fen()}
+                  onPieceDrop={onDrop}
+                  boardOrientation={playerColor}
+                  boardWidth={560}
+                  customBoardStyle={{ borderRadius: "0.5rem" }}
+                  customDarkSquareStyle={{ backgroundColor: "hsl(145, 25%, 32%)" }}
+                  customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 72%)" }}
+                  animationDuration={200}
                 />
               </div>
 
