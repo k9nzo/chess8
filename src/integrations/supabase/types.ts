@@ -14,7 +14,129 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      match_queue: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "match_queue_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      matches: {
+        Row: {
+          black_player_id: string
+          black_time_remaining: number | null
+          created_at: string
+          current_turn: string | null
+          fen: string | null
+          id: string
+          pgn: string | null
+          result: string | null
+          status: string
+          updated_at: string
+          white_player_id: string
+          white_time_remaining: number | null
+          winner_id: string | null
+        }
+        Insert: {
+          black_player_id: string
+          black_time_remaining?: number | null
+          created_at?: string
+          current_turn?: string | null
+          fen?: string | null
+          id?: string
+          pgn?: string | null
+          result?: string | null
+          status?: string
+          updated_at?: string
+          white_player_id: string
+          white_time_remaining?: number | null
+          winner_id?: string | null
+        }
+        Update: {
+          black_player_id?: string
+          black_time_remaining?: number | null
+          created_at?: string
+          current_turn?: string | null
+          fen?: string | null
+          id?: string
+          pgn?: string | null
+          result?: string | null
+          status?: string
+          updated_at?: string
+          white_player_id?: string
+          white_time_remaining?: number | null
+          winner_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "matches_black_player_id_fkey"
+            columns: ["black_player_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "matches_white_player_id_fkey"
+            columns: ["white_player_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "matches_winner_id_fkey"
+            columns: ["winner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          elo_rating: number
+          id: string
+          updated_at: string
+          user_id: string
+          username: string
+        }
+        Insert: {
+          created_at?: string
+          elo_rating?: number
+          id?: string
+          updated_at?: string
+          user_id: string
+          username: string
+        }
+        Update: {
+          created_at?: string
+          elo_rating?: number
+          id?: string
+          updated_at?: string
+          user_id?: string
+          username?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
