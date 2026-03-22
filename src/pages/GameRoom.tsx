@@ -128,10 +128,9 @@ export default function GameRoom() {
   };
 
   const onDrop = useCallback(
-    (sourceSquare: string, targetSquare: string) => {
-      if (!match || match.status !== "active" || !user) return false;
+    ({ sourceSquare, targetSquare }: { piece: any; sourceSquare: string; targetSquare: string | null }) => {
+      if (!match || match.status !== "active" || !user || !targetSquare) return false;
 
-      // Only allow moves on your turn
       const isWhiteTurn = game.turn() === "w";
       if ((isWhiteTurn && playerColor !== "white") || (!isWhiteTurn && playerColor !== "black")) {
         return false;
@@ -148,7 +147,6 @@ export default function GameRoom() {
 
       setGame(gameCopy);
 
-      // Check game over
       let status = "active";
       let result: string | null = null;
       let winnerId: string | null = null;
@@ -162,7 +160,6 @@ export default function GameRoom() {
         result = "draw";
       }
 
-      // Sync to DB
       supabase.from("matches").update({
         fen: gameCopy.fen(),
         pgn: gameCopy.pgn(),
