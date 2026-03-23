@@ -6,20 +6,43 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function Register() {
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [usernameError, setUsernameError] = useState("");
   const { signUp } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
+
+  const checkUsername = async (name: string) => {
+    if (name.length < 3) {
+      setUsernameError("Username must be at least 3 characters");
+      return false;
+    }
+    const { data } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("username", name)
+      .maybeSingle();
+    if (data) {
+      setUsernameError("Username is already taken");
+      return false;
+    }
+    setUsernameError("");
+    return true;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
+      const isUnique = await checkUsername(username);
+      if (!isUnique) { setLoading(false); return; }
+
       await signUp(email, password, username);
       toast({ title: "Account created!", description: "Check your email to confirm, or sign in directly." });
       navigate("/login");
@@ -43,7 +66,16 @@ export default function Register() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <Label htmlFor="username">Username</Label>
-              <Input id="username" value={username} onChange={e => setUsername(e.target.value)} required className="mt-1.5" />
+              <Input
+                id="username"
+                value={username}
+                onChange={e => { setUsername(e.target.value); setUsernameError(""); }}
+                onBlur={() => username && checkUsername(username)}
+                required
+                minLength={3}
+                className="mt-1.5"
+              />
+              {usernameError && <p className="text-xs text-destructive mt-1">{usernameError}</p>}
             </div>
             <div>
               <Label htmlFor="email">Email</Label>

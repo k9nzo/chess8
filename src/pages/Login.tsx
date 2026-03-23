@@ -6,9 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function Login() {
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const { signIn } = useAuth();
@@ -19,6 +20,17 @@ export default function Login() {
     e.preventDefault();
     setLoading(true);
     try {
+      let email = identifier;
+      // If not an email, look up the email by username from profiles
+      if (!identifier.includes("@")) {
+        const { data: profile } = await supabase
+          .from("profiles")
+          .select("email")
+          .eq("username", identifier)
+          .single();
+        if (!profile?.email) throw new Error("Username not found");
+        email = profile.email;
+      }
       await signIn(email, password);
       navigate("/dashboard");
     } catch (err: any) {
@@ -40,8 +52,8 @@ export default function Login() {
           <h2 className="text-xl font-semibold mb-6 text-center">Welcome back</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} required className="mt-1.5" />
+              <Label htmlFor="identifier">Email or Username</Label>
+              <Input id="identifier" value={identifier} onChange={e => setIdentifier(e.target.value)} required className="mt-1.5" placeholder="you@example.com or username" />
             </div>
             <div>
               <Label htmlFor="password">Password</Label>
