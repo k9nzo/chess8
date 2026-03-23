@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { Crown, LogOut, Swords, Trophy, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -115,10 +115,10 @@ export default function Dashboard() {
     <div className="min-h-screen bg-background">
       {/* Nav */}
       <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
           <span className="text-lg font-bold">ChessArena</span>
-        </div>
+        </Link>
         <div className="flex items-center gap-3">
           <span className="text-sm text-muted-foreground">{profile.username}</span>
           <Button variant="ghost" size="sm" onClick={signOut}>

@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { Chess } from "chess.js";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { Chess, Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { Crown, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export default function GameRoom() {
   const [whiteTime, setWhiteTime] = useState(600);
   const [blackTime, setBlackTime] = useState(600);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isUpdatingRef = useRef(false);
 
   const playerColor = match
     ? match.white_player_id === user?.id
@@ -34,7 +35,6 @@ export default function GameRoom() {
       : "black"
     : "white";
 
-  // Fetch match and profiles
   useEffect(() => {
     if (!id) return;
     const fetchMatch = async () => {
@@ -49,15 +49,16 @@ export default function GameRoom() {
       setWhiteTime(m.white_time_remaining ?? 600);
       setBlackTime(m.black_time_remaining ?? 600);
 
-      const { data: wp } = await supabase.from("profiles").select("*").eq("user_id", m.white_player_id).single();
-      const { data: bp } = await supabase.from("profiles").select("*").eq("user_id", m.black_player_id).single();
+      const [{ data: wp }, { data: bp }] = await Promise.all([
+        supabase.from("profiles").select("*").eq("user_id", m.white_player_id).single(),
+        supabase.from("profiles").select("*").eq("user_id", m.black_player_id).single(),
+      ]);
       setWhiteProfile(wp);
       setBlackProfile(bp);
     };
     fetchMatch();
   }, [id]);
 
-  // Realtime subscription
   useEffect(() => {
     if (!id) return;
     const channel = supabase
@@ -66,6 +67,10 @@ export default function GameRoom() {
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${id}` },
         (payload) => {
+          if (isUpdatingRef.current) {
+            isUpdatingRef.current = false;
+            return;
+          }
           const updated = payload.new as Match;
           setMatch(updated);
           if (updated.fen) {
@@ -77,7 +82,7 @@ export default function GameRoom() {
           setBlackTime(updated.black_time_remaining ?? 600);
 
           if (updated.status === "completed") {
-            const result = updated.result === "draw" ? "Game drawn!" : 
+            const result = updated.result === "draw" ? "Game drawn!" :
               updated.winner_id === user?.id ? "You won!" : "You lost!";
             toast({ title: "Game Over", description: result });
           }
@@ -88,7 +93,6 @@ export default function GameRoom() {
     return () => { supabase.removeChannel(channel); };
   }, [id, user]);
 
-  // Timer
   useEffect(() => {
     if (!match || match.status !== "active") return;
     if (timerRef.current) clearInterval(timerRef.current);
@@ -96,18 +100,12 @@ export default function GameRoom() {
     timerRef.current = setInterval(() => {
       if (game.turn() === "w") {
         setWhiteTime(prev => {
-          if (prev <= 0) {
-            handleTimeout("black");
-            return 0;
-          }
+          if (prev <= 0) { handleTimeout("black"); return 0; }
           return prev - 1;
         });
       } else {
         setBlackTime(prev => {
-          if (prev <= 0) {
-            handleTimeout("white");
-            return 0;
-          }
+          if (prev <= 0) { handleTimeout("white"); return 0; }
           return prev - 1;
         });
       }
@@ -121,9 +119,7 @@ export default function GameRoom() {
     if (timerRef.current) clearInterval(timerRef.current);
     const winnerId = winner === "white" ? match.white_player_id : match.black_player_id;
     await supabase.from("matches").update({
-      status: "completed",
-      result: winner,
-      winner_id: winnerId,
+      status: "completed", result: winner, winner_id: winnerId,
     }).eq("id", match.id);
   };
 
@@ -132,19 +128,22 @@ export default function GameRoom() {
       if (!match || match.status !== "active" || !user) return false;
 
       const isWhiteTurn = game.turn() === "w";
-      if ((isWhiteTurn && playerColor !== "white") || (!isWhiteTurn && playerColor !== "black")) {
-        return false;
-      }
+      if ((isWhiteTurn && playerColor !== "white") || (!isWhiteTurn && playerColor !== "black")) return false;
 
       const gameCopy = new Chess(game.fen());
+
+      const piece = gameCopy.get(sourceSquare as Square);
+      const isPromotion = piece?.type === "p" &&
+        ((piece.color === "w" && targetSquare[1] === "8") ||
+         (piece.color === "b" && targetSquare[1] === "1"));
+
       const move = gameCopy.move({
         from: sourceSquare,
         to: targetSquare,
-        promotion: "q",
+        promotion: isPromotion ? "q" : undefined,
       });
 
       if (!move) return false;
-
       setGame(gameCopy);
 
       let status = "active";
@@ -152,24 +151,17 @@ export default function GameRoom() {
       let winnerId: string | null = null;
 
       if (gameCopy.isCheckmate()) {
-        status = "completed";
-        result = playerColor;
-        winnerId = user.id;
+        status = "completed"; result = playerColor; winnerId = user.id;
       } else if (gameCopy.isDraw() || gameCopy.isStalemate() || gameCopy.isThreefoldRepetition() || gameCopy.isInsufficientMaterial()) {
-        status = "completed";
-        result = "draw";
+        status = "completed"; result = "draw";
       }
 
+      isUpdatingRef.current = true;
       supabase.from("matches").update({
-        fen: gameCopy.fen(),
-        pgn: gameCopy.pgn(),
-        current_turn: gameCopy.turn(),
-        status,
-        result,
-        winner_id: winnerId,
-        white_time_remaining: whiteTime,
-        black_time_remaining: blackTime,
-      }).eq("id", match.id);
+        fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
+        status, result, winner_id: winnerId,
+        white_time_remaining: whiteTime, black_time_remaining: blackTime,
+      }).eq("id", match.id).then();
 
       return true;
     },
@@ -197,15 +189,14 @@ export default function GameRoom() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Nav */}
       <nav className="border-b border-border px-6 py-3 flex items-center gap-3">
         <Button variant="ghost" size="sm" onClick={() => navigate("/dashboard")}>
           <ArrowLeft className="h-4 w-4 mr-1" /> Back
         </Button>
-        <div className="flex items-center gap-2">
+        <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-5 w-5 text-primary" />
           <span className="font-bold">ChessArena</span>
-        </div>
+        </Link>
         {match.status === "completed" && (
           <span className="ml-auto text-sm font-semibold text-primary">Game Over</span>
         )}
@@ -213,41 +204,15 @@ export default function GameRoom() {
 
       <div className="max-w-5xl mx-auto px-6 py-6">
         <div className="flex flex-col lg:flex-row gap-6">
-          {/* Board Column */}
           <div className="flex-1 max-w-[560px] mx-auto lg:mx-0">
             <div className="space-y-3 animate-reveal-up">
-              <PlayerInfo
-                username={topPlayer.username}
-                elo={topPlayer.elo_rating}
-                timeRemaining={topTime}
-                isActive={isTopActive && match.status === "active"}
-                color={topColor as "white" | "black"}
-              />
-
+              <PlayerInfo username={topPlayer.username} elo={topPlayer.elo_rating} timeRemaining={topTime} isActive={isTopActive && match.status === "active"} color={topColor as "white" | "black"} />
               <div className="rounded-lg overflow-hidden shadow-xl shadow-black/30">
-                <Chessboard
-                  position={game.fen()}
-                  onPieceDrop={onDrop}
-                  boardOrientation={playerColor}
-                  boardWidth={560}
-                  customBoardStyle={{ borderRadius: "0.5rem" }}
-                  customDarkSquareStyle={{ backgroundColor: "hsl(145, 25%, 32%)" }}
-                  customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 72%)" }}
-                  animationDuration={200}
-                />
+                <Chessboard position={game.fen()} onPieceDrop={onDrop} boardOrientation={playerColor} boardWidth={560} customBoardStyle={{ borderRadius: "0.5rem" }} customDarkSquareStyle={{ backgroundColor: "hsl(145, 25%, 32%)" }} customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 72%)" }} animationDuration={200} />
               </div>
-
-              <PlayerInfo
-                username={bottomPlayer.username}
-                elo={bottomPlayer.elo_rating}
-                timeRemaining={bottomTime}
-                isActive={isBottomActive && match.status === "active"}
-                color={bottomColor as "white" | "black"}
-              />
+              <PlayerInfo username={bottomPlayer.username} elo={bottomPlayer.elo_rating} timeRemaining={bottomTime} isActive={isBottomActive && match.status === "active"} color={bottomColor as "white" | "black"} />
             </div>
           </div>
-
-          {/* Sidebar */}
           <div className="w-full lg:w-64 animate-reveal-up" style={{ animationDelay: "150ms" }}>
             <div className="h-[480px]">
               <MoveHistory moves={moveHistory} />
