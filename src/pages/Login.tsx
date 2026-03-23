@@ -21,19 +21,15 @@ export default function Login() {
     setLoading(true);
     try {
       let email = identifier;
-      // If not an email, look up the email by username
+      // If not an email, look up the email by username from profiles
       if (!identifier.includes("@")) {
-        const { data: profile, error } = await supabase
+        const { data: profile } = await supabase
           .from("profiles")
-          .select("user_id")
+          .select("email")
           .eq("username", identifier)
           .single();
-        if (error || !profile) throw new Error("Username not found");
-        // Get email from auth via a workaround - we need to try signing in
-        // Since we can't query auth.users, we'll use a edge approach:
-        // Actually, we store the email in user_metadata. Let's just ask users to use email.
-        // Better approach: store email in profiles table or use username-based auth
-        throw new Error("Please sign in with your email address for now. Username login requires additional setup.");
+        if (!profile?.email) throw new Error("Username not found");
+        email = profile.email;
       }
       await signIn(email, password);
       navigate("/dashboard");
