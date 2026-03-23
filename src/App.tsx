@@ -9,6 +9,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
 import GameRoom from "./pages/GameRoom";
+import Tournaments from "./pages/Tournaments";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +27,7 @@ const App = () => (
             <Route path="/register" element={<Register />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/game/:id" element={<GameRoom />} />
+            <Route path="/tournaments" element={<Tournaments />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

@@ -13,10 +13,10 @@ export default function Landing() {
     <div className="min-h-screen bg-background flex flex-col">
       {/* Nav */}
       <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
+        <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
           <span className="text-lg font-bold tracking-tight">ChessArena</span>
-        </div>
+        </Link>
         <div className="flex items-center gap-3">
           <Link to="/login">
             <Button variant="ghost" size="sm">Log In</Button>
