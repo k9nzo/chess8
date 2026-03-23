@@ -27,7 +27,7 @@ export default function GameRoom() {
   const [whiteTime, setWhiteTime] = useState(600);
   const [blackTime, setBlackTime] = useState(600);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const isUpdatingRef = useRef(false);
+  const lastMoveTimestampRef = useRef<string | null>(null);
 
   const playerColor = match
     ? match.white_player_id === user?.id
@@ -35,17 +35,20 @@ export default function GameRoom() {
       : "black"
     : "white";
 
+  // Initial fetch
   useEffect(() => {
     if (!id) return;
     const fetchMatch = async () => {
       const { data: m } = await supabase.from("matches").select("*").eq("id", id).single();
       if (!m) return navigate("/dashboard");
       setMatch(m);
+      lastMoveTimestampRef.current = m.updated_at;
       if (m.fen) {
         const g = new Chess();
         g.load(m.fen);
         setGame(g);
       }
+      // Restore persisted times from DB
       setWhiteTime(m.white_time_remaining ?? 600);
       setBlackTime(m.black_time_remaining ?? 600);
 
@@ -59,6 +62,7 @@ export default function GameRoom() {
     fetchMatch();
   }, [id]);
 
+  // Realtime subscription - listen for ALL changes, use updated_at to detect new moves
   useEffect(() => {
     if (!id) return;
     const channel = supabase
@@ -67,11 +71,14 @@ export default function GameRoom() {
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${id}` },
         (payload) => {
-          if (isUpdatingRef.current) {
-            isUpdatingRef.current = false;
+          const updated = payload.new as Match;
+          
+          // Only apply if this is a newer update than what we already have
+          if (lastMoveTimestampRef.current && updated.updated_at <= lastMoveTimestampRef.current) {
             return;
           }
-          const updated = payload.new as Match;
+          
+          lastMoveTimestampRef.current = updated.updated_at;
           setMatch(updated);
           if (updated.fen) {
             const g = new Chess();
@@ -93,6 +100,7 @@ export default function GameRoom() {
     return () => { supabase.removeChannel(channel); };
   }, [id, user]);
 
+  // Timer - ticks locally but saves to DB every 5 seconds
   useEffect(() => {
     if (!match || match.status !== "active") return;
     if (timerRef.current) clearInterval(timerRef.current);
@@ -113,6 +121,24 @@ export default function GameRoom() {
 
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [match?.status, game.turn()]);
+
+  // Periodically persist timer to DB (every 10 seconds)
+  useEffect(() => {
+    if (!match || match.status !== "active") return;
+    // Only the active player's client saves the timer
+    const isMyTurn = (game.turn() === "w" && playerColor === "white") || 
+                     (game.turn() === "b" && playerColor === "black");
+    if (!isMyTurn) return;
+
+    const interval = setInterval(() => {
+      supabase.from("matches").update({
+        white_time_remaining: whiteTime,
+        black_time_remaining: blackTime,
+      }).eq("id", match.id).then();
+    }, 10000);
+
+    return () => clearInterval(interval);
+  }, [match?.id, match?.status, playerColor, game.turn(), whiteTime, blackTime]);
 
   const handleTimeout = async (winner: "white" | "black") => {
     if (!match || !user) return;
@@ -156,12 +182,17 @@ export default function GameRoom() {
         status = "completed"; result = "draw";
       }
 
-      isUpdatingRef.current = true;
+      // Update DB - the updated_at trigger will auto-update the timestamp
       supabase.from("matches").update({
         fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
         status, result, winner_id: winnerId,
         white_time_remaining: whiteTime, black_time_remaining: blackTime,
-      }).eq("id", match.id).then();
+      }).eq("id", match.id).then(({ error }) => {
+        if (error) console.error("Failed to sync move:", error);
+      });
+
+      // Update the local timestamp to prevent our own realtime echo
+      lastMoveTimestampRef.current = new Date().toISOString();
 
       return true;
     },

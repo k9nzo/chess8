@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Crown, LogOut, Swords, Trophy, TrendingUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
@@ -15,6 +17,7 @@ export default function Dashboard() {
   const { toast } = useToast();
   const [matches, setMatches] = useState<Match[]>([]);
   const [finding, setFinding] = useState(false);
+  const [rated, setRated] = useState(true);
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/login");
@@ -58,7 +61,6 @@ export default function Dashboard() {
     if (!user) return;
     setFinding(true);
     try {
-      // Check if someone is already in the queue
       const { data: queued } = await supabase
         .from("match_queue")
         .select("*")
@@ -67,7 +69,6 @@ export default function Dashboard() {
         .single();
 
       if (queued) {
-        // Found opponent — create match and remove them from queue
         const colors = Math.random() > 0.5;
         const { data: match, error } = await supabase
           .from("matches")
@@ -76,6 +77,7 @@ export default function Dashboard() {
             black_player_id: colors ? queued.user_id : user.id,
             status: "active",
             fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            rated,
           })
           .select()
           .single();
@@ -85,7 +87,6 @@ export default function Dashboard() {
         if (match) navigate(`/game/${match.id}`);
         if (error) throw error;
       } else {
-        // No one in queue — join queue
         await supabase.from("match_queue").upsert({ user_id: user.id });
         toast({ title: "Searching for opponent…", description: "You'll be matched automatically." });
       }
@@ -113,7 +114,6 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Nav */}
       <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
@@ -140,7 +140,7 @@ export default function Dashboard() {
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
               <Swords className="h-4 w-4" /> Games Played
             </div>
-            <div className="text-3xl font-bold tabular-nums">{matches.length}</div>
+            <div className="text-3xl font-bold tabular-nums">{profile.games_played}</div>
           </div>
           <div className="rounded-lg border border-border bg-card p-5">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
@@ -156,6 +156,17 @@ export default function Dashboard() {
 
         {/* Find Match */}
         <div className="mb-10 animate-reveal-up" style={{ animationDelay: "150ms" }}>
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <Switch id="rated" checked={rated} onCheckedChange={setRated} />
+              <Label htmlFor="rated" className="text-sm font-medium cursor-pointer">
+                {rated ? "Rated Game" : "Unrated Game"}
+              </Label>
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {rated ? "Elo will be updated" : "Elo won't change"}
+            </span>
+          </div>
           <Button
             size="lg"
             className="w-full font-semibold text-lg py-6 active:scale-[0.98] transition-transform"
@@ -181,9 +192,14 @@ export default function Dashboard() {
                   key={match.id}
                   className="rounded-lg border border-border bg-card px-4 py-3 flex items-center justify-between"
                 >
-                  <span className="text-sm text-muted-foreground font-mono">
-                    {new Date(match.created_at).toLocaleDateString()}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted-foreground font-mono">
+                      {new Date(match.created_at).toLocaleDateString()}
+                    </span>
+                    {match.rated === false && (
+                      <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">Unrated</span>
+                    )}
+                  </div>
                   <span
                     className={`text-sm font-semibold ${
                       getMatchResult(match) === "Won"
