@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import PlayerInfo from "@/components/chess/PlayerInfo";
 import MoveHistory from "@/components/chess/MoveHistory";
+import GameOverModal from "@/components/chess/GameOverModal";
 import { useToast } from "@/hooks/use-toast";
 
 type Match = Tables<"matches">;
@@ -26,13 +27,12 @@ export default function GameRoom() {
   const [blackProfile, setBlackProfile] = useState<Profile | null>(null);
   const [whiteTime, setWhiteTime] = useState(600);
   const [blackTime, setBlackTime] = useState(600);
+  const [showGameOver, setShowGameOver] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastMoveTimestampRef = useRef<string | null>(null);
 
   const playerColor = match
-    ? match.white_player_id === user?.id
-      ? "white"
-      : "black"
+    ? match.white_player_id === user?.id ? "white" : "black"
     : "white";
 
   // Initial fetch
@@ -48,9 +48,9 @@ export default function GameRoom() {
         g.load(m.fen);
         setGame(g);
       }
-      // Restore persisted times from DB
       setWhiteTime(m.white_time_remaining ?? 600);
       setBlackTime(m.black_time_remaining ?? 600);
+      if (m.status === "completed") setShowGameOver(true);
 
       const [{ data: wp }, { data: bp }] = await Promise.all([
         supabase.from("profiles").select("*").eq("user_id", m.white_player_id).single(),
@@ -62,7 +62,7 @@ export default function GameRoom() {
     fetchMatch();
   }, [id]);
 
-  // Realtime subscription - listen for ALL changes, use updated_at to detect new moves
+  // Realtime subscription
   useEffect(() => {
     if (!id) return;
     const channel = supabase
@@ -72,12 +72,7 @@ export default function GameRoom() {
         { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${id}` },
         (payload) => {
           const updated = payload.new as Match;
-          
-          // Only apply if this is a newer update than what we already have
-          if (lastMoveTimestampRef.current && updated.updated_at <= lastMoveTimestampRef.current) {
-            return;
-          }
-          
+          if (lastMoveTimestampRef.current && updated.updated_at <= lastMoveTimestampRef.current) return;
           lastMoveTimestampRef.current = updated.updated_at;
           setMatch(updated);
           if (updated.fen) {
@@ -89,54 +84,38 @@ export default function GameRoom() {
           setBlackTime(updated.black_time_remaining ?? 600);
 
           if (updated.status === "completed") {
-            const result = updated.result === "draw" ? "Game drawn!" :
-              updated.winner_id === user?.id ? "You won!" : "You lost!";
-            toast({ title: "Game Over", description: result });
+            setShowGameOver(true);
           }
         }
       )
       .subscribe();
-
     return () => { supabase.removeChannel(channel); };
   }, [id, user]);
 
-  // Timer - ticks locally but saves to DB every 5 seconds
+  // Timer
   useEffect(() => {
     if (!match || match.status !== "active") return;
     if (timerRef.current) clearInterval(timerRef.current);
-
     timerRef.current = setInterval(() => {
       if (game.turn() === "w") {
-        setWhiteTime(prev => {
-          if (prev <= 0) { handleTimeout("black"); return 0; }
-          return prev - 1;
-        });
+        setWhiteTime(prev => { if (prev <= 0) { handleTimeout("black"); return 0; } return prev - 1; });
       } else {
-        setBlackTime(prev => {
-          if (prev <= 0) { handleTimeout("white"); return 0; }
-          return prev - 1;
-        });
+        setBlackTime(prev => { if (prev <= 0) { handleTimeout("white"); return 0; } return prev - 1; });
       }
     }, 1000);
-
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [match?.status, game.turn()]);
 
-  // Periodically persist timer to DB (every 10 seconds)
+  // Persist timer
   useEffect(() => {
     if (!match || match.status !== "active") return;
-    // Only the active player's client saves the timer
-    const isMyTurn = (game.turn() === "w" && playerColor === "white") || 
-                     (game.turn() === "b" && playerColor === "black");
+    const isMyTurn = (game.turn() === "w" && playerColor === "white") || (game.turn() === "b" && playerColor === "black");
     if (!isMyTurn) return;
-
     const interval = setInterval(() => {
       supabase.from("matches").update({
-        white_time_remaining: whiteTime,
-        black_time_remaining: blackTime,
+        white_time_remaining: whiteTime, black_time_remaining: blackTime,
       }).eq("id", match.id).then();
     }, 10000);
-
     return () => clearInterval(interval);
   }, [match?.id, match?.status, playerColor, game.turn(), whiteTime, blackTime]);
 
@@ -152,23 +131,15 @@ export default function GameRoom() {
   const onDrop = useCallback(
     (sourceSquare: string, targetSquare: string) => {
       if (!match || match.status !== "active" || !user) return false;
-
       const isWhiteTurn = game.turn() === "w";
       if ((isWhiteTurn && playerColor !== "white") || (!isWhiteTurn && playerColor !== "black")) return false;
 
       const gameCopy = new Chess(game.fen());
-
       const piece = gameCopy.get(sourceSquare as Square);
       const isPromotion = piece?.type === "p" &&
-        ((piece.color === "w" && targetSquare[1] === "8") ||
-         (piece.color === "b" && targetSquare[1] === "1"));
+        ((piece.color === "w" && targetSquare[1] === "8") || (piece.color === "b" && targetSquare[1] === "1"));
 
-      const move = gameCopy.move({
-        from: sourceSquare,
-        to: targetSquare,
-        promotion: isPromotion ? "q" : undefined,
-      });
-
+      const move = gameCopy.move({ from: sourceSquare, to: targetSquare, promotion: isPromotion ? "q" : undefined });
       if (!move) return false;
       setGame(gameCopy);
 
@@ -182,7 +153,6 @@ export default function GameRoom() {
         status = "completed"; result = "draw";
       }
 
-      // Update DB - the updated_at trigger will auto-update the timestamp
       supabase.from("matches").update({
         fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
         status, result, winner_id: winnerId,
@@ -191,13 +161,29 @@ export default function GameRoom() {
         if (error) console.error("Failed to sync move:", error);
       });
 
-      // Update the local timestamp to prevent our own realtime echo
       lastMoveTimestampRef.current = new Date().toISOString();
-
       return true;
     },
     [game, match, user, playerColor, whiteTime, blackTime]
   );
+
+  const handleRematch = async () => {
+    if (!match || !user) return;
+    const opponentId = match.white_player_id === user.id ? match.black_player_id : match.white_player_id;
+    const colors = Math.random() > 0.5;
+    const { data: newMatch } = await supabase
+      .from("matches")
+      .insert({
+        white_player_id: colors ? user.id : opponentId,
+        black_player_id: colors ? opponentId : user.id,
+        status: "active",
+        fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        rated: match.rated,
+      })
+      .select()
+      .single();
+    if (newMatch) navigate(`/game/${newMatch.id}`);
+  };
 
   const moveHistory = game.history();
 
@@ -251,6 +237,19 @@ export default function GameRoom() {
           </div>
         </div>
       </div>
+
+      <GameOverModal
+        open={showGameOver}
+        result={match.result}
+        winnerId={match.winner_id}
+        userId={user?.id ?? null}
+        whiteUsername={whiteProfile.username}
+        blackUsername={blackProfile.username}
+        whiteElo={whiteProfile.elo_rating}
+        blackElo={blackProfile.elo_rating}
+        onRematch={handleRematch}
+        onDashboard={() => navigate("/dashboard")}
+      />
     </div>
   );
 }
