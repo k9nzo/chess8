@@ -14,6 +14,65 @@ export type Database = {
   }
   public: {
     Tables: {
+      friends: {
+        Row: {
+          addressee_id: string
+          created_at: string
+          id: string
+          requester_id: string
+          status: string
+        }
+        Insert: {
+          addressee_id: string
+          created_at?: string
+          id?: string
+          requester_id: string
+          status?: string
+        }
+        Update: {
+          addressee_id?: string
+          created_at?: string
+          id?: string
+          requester_id?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      game_challenges: {
+        Row: {
+          challenged_id: string
+          challenger_id: string
+          created_at: string
+          id: string
+          match_id: string | null
+          status: string
+        }
+        Insert: {
+          challenged_id: string
+          challenger_id: string
+          created_at?: string
+          id?: string
+          match_id?: string | null
+          status?: string
+        }
+        Update: {
+          challenged_id?: string
+          challenger_id?: string
+          created_at?: string
+          id?: string
+          match_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "game_challenges_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       match_queue: {
         Row: {
           created_at: string
@@ -146,6 +205,57 @@ export type Database = {
         }
         Relationships: []
       }
+      tournament_matches: {
+        Row: {
+          created_at: string
+          id: string
+          match_id: string | null
+          player1_id: string
+          player2_id: string
+          round: number
+          status: string
+          tournament_id: string
+          winner_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          match_id?: string | null
+          player1_id: string
+          player2_id: string
+          round?: number
+          status?: string
+          tournament_id: string
+          winner_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          match_id?: string | null
+          player1_id?: string
+          player2_id?: string
+          round?: number
+          status?: string
+          tournament_id?: string
+          winner_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tournament_matches_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tournament_matches_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tournament_registrations: {
         Row: {
           created_at: string
@@ -179,23 +289,32 @@ export type Database = {
         Row: {
           created_at: string
           description: string | null
+          host_id: string | null
           id: string
+          join_code: string | null
           name: string
           starts_at: string | null
+          status: string
         }
         Insert: {
           created_at?: string
           description?: string | null
+          host_id?: string | null
           id?: string
+          join_code?: string | null
           name?: string
           starts_at?: string | null
+          status?: string
         }
         Update: {
           created_at?: string
           description?: string | null
+          host_id?: string | null
           id?: string
+          join_code?: string | null
           name?: string
           starts_at?: string | null
+          status?: string
         }
         Relationships: []
       }
