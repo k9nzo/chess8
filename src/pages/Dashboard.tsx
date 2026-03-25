@@ -13,15 +13,34 @@ import ChallengeNotifications from "@/components/dashboard/ChallengeNotification
 import MatchHistory from "@/components/dashboard/MatchHistory";
 
 export default function Dashboard() {
-  const { user, profile, signOut, loading: authLoading } = useAuth();
+  const { user, profile, signOut, loading: authLoading, refreshProfile } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [finding, setFinding] = useState(false);
   const [rated, setRated] = useState(true);
+  const [stats, setStats] = useState({ gamesPlayed: 0, wins: 0 });
 
   useEffect(() => {
     if (!authLoading && !user) navigate("/login");
   }, [user, authLoading]);
+
+  // Fetch real-time stats
+  useEffect(() => {
+    if (!user) return;
+    refreshProfile();
+    const fetchStats = async () => {
+      const { data: matches } = await supabase
+        .from("matches")
+        .select("winner_id")
+        .eq("status", "completed")
+        .or(`white_player_id.eq.${user.id},black_player_id.eq.${user.id}`);
+      if (matches) {
+        const wins = matches.filter(m => m.winner_id === user.id).length;
+        setStats({ gamesPlayed: matches.length, wins });
+      }
+    };
+    fetchStats();
+  }, [user]);
 
   // Listen for match assignment
   useEffect(() => {
@@ -81,6 +100,11 @@ export default function Dashboard() {
     }
   };
 
+  const handleSignOut = async () => {
+    await signOut();
+    navigate("/");
+  };
+
   if (authLoading || !profile || !user) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -89,21 +113,23 @@ export default function Dashboard() {
     );
   }
 
+  const winRate = stats.gamesPlayed > 0 ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0;
+
   return (
     <div className="min-h-screen bg-background">
       <ChallengeNotifications userId={user.id} />
 
       <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+        <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
-          <span className="text-lg font-bold">ChessArena</span>
+          <span className="text-lg font-bold">chess8</span>
         </Link>
         <div className="flex items-center gap-3">
           <Link to="/tournaments">
             <Button variant="ghost" size="sm">Tournaments</Button>
           </Link>
           <span className="text-sm text-muted-foreground">{profile.username}</span>
-          <Button variant="ghost" size="sm" onClick={signOut}>
+          <Button variant="ghost" size="sm" onClick={handleSignOut} title="Logout">
             <LogOut className="h-4 w-4" />
           </Button>
         </div>
@@ -122,13 +148,13 @@ export default function Dashboard() {
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
               <Swords className="h-4 w-4" /> Games Played
             </div>
-            <div className="text-3xl font-bold tabular-nums">{profile.games_played}</div>
+            <div className="text-3xl font-bold tabular-nums">{stats.gamesPlayed}</div>
           </div>
           <div className="rounded-lg border border-border bg-card p-5">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
               <TrendingUp className="h-4 w-4" /> Win Rate
             </div>
-            <div className="text-3xl font-bold tabular-nums">—</div>
+            <div className="text-3xl font-bold tabular-nums">{stats.gamesPlayed > 0 ? `${winRate}%` : "—"}</div>
           </div>
         </div>
 
@@ -157,12 +183,9 @@ export default function Dashboard() {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Match History */}
           <div className="animate-reveal-up" style={{ animationDelay: "300ms" }}>
             <MatchHistory userId={user.id} />
           </div>
-
-          {/* Friends */}
           <div className="animate-reveal-up" style={{ animationDelay: "450ms" }}>
             <FriendsSection userId={user.id} />
           </div>

@@ -11,11 +11,10 @@ const features = [
 export default function Landing() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      {/* Nav */}
       <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
-          <span className="text-lg font-bold tracking-tight">ChessArena</span>
+          <span className="text-lg font-bold tracking-tight">chess8</span>
         </Link>
         <div className="flex items-center gap-3">
           <Link to="/login">
@@ -27,7 +26,6 @@ export default function Landing() {
         </div>
       </nav>
 
-      {/* Hero */}
       <main className="flex-1 flex items-center justify-center px-6">
         <div className="max-w-2xl text-center animate-reveal-up">
           <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary px-4 py-1.5 text-sm text-muted-foreground mb-8">
@@ -55,15 +53,10 @@ export default function Landing() {
         </div>
       </main>
 
-      {/* Features */}
       <section className="border-t border-border px-6 py-16">
         <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8">
           {features.map((f, i) => (
-            <div
-              key={f.title}
-              className="text-center animate-reveal-up"
-              style={{ animationDelay: `${i * 100 + 200}ms` }}
-            >
+            <div key={f.title} className="text-center animate-reveal-up" style={{ animationDelay: `${i * 100 + 200}ms` }}>
               <div className="inline-flex items-center justify-center h-12 w-12 rounded-lg bg-secondary mb-4">
                 <f.icon className="h-6 w-6 text-primary" />
               </div>

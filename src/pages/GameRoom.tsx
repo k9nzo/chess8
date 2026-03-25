@@ -15,6 +15,8 @@ import { useToast } from "@/hooks/use-toast";
 type Match = Tables<"matches">;
 type Profile = Tables<"profiles">;
 
+const ELO_CHANGE = 50;
+
 export default function GameRoom() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -28,12 +30,20 @@ export default function GameRoom() {
   const [whiteTime, setWhiteTime] = useState(600);
   const [blackTime, setBlackTime] = useState(600);
   const [showGameOver, setShowGameOver] = useState(false);
+  const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
+  const [highlightSquares, setHighlightSquares] = useState<Record<string, React.CSSProperties>>({});
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastMoveTimestampRef = useRef<string | null>(null);
+  const eloUpdatedRef = useRef(false);
 
   const playerColor = match
     ? match.white_player_id === user?.id ? "white" : "black"
     : "white";
+
+  const isMyTurn = match?.status === "active" && (
+    (game.turn() === "w" && playerColor === "white") ||
+    (game.turn() === "b" && playerColor === "black")
+  );
 
   // Initial fetch
   useEffect(() => {
@@ -82,7 +92,6 @@ export default function GameRoom() {
           }
           setWhiteTime(updated.white_time_remaining ?? 600);
           setBlackTime(updated.black_time_remaining ?? 600);
-
           if (updated.status === "completed") {
             setShowGameOver(true);
           }
@@ -91,6 +100,59 @@ export default function GameRoom() {
       .subscribe();
     return () => { supabase.removeChannel(channel); };
   }, [id, user]);
+
+  // Elo update on game completion
+  useEffect(() => {
+    if (!match || match.status !== "completed" || !whiteProfile || !blackProfile || eloUpdatedRef.current) return;
+    if (!match.rated) return;
+
+    // Only the winner (or white in draw) processes Elo to avoid double-update
+    const shouldProcess = match.winner_id
+      ? match.winner_id === user?.id
+      : match.white_player_id === user?.id;
+    if (!shouldProcess) return;
+
+    eloUpdatedRef.current = true;
+    const isDraw = match.result === "draw";
+
+    const updateElo = async () => {
+      if (isDraw) return; // 0 change for draws
+      const winnerId = match.winner_id!;
+      const loserId = winnerId === match.white_player_id ? match.black_player_id : match.white_player_id;
+      const winnerProfile = winnerId === whiteProfile.user_id ? whiteProfile : blackProfile;
+      const loserProfile = loserId === whiteProfile.user_id ? whiteProfile : blackProfile;
+
+      await Promise.all([
+        supabase.from("profiles").update({
+          elo_rating: winnerProfile.elo_rating + ELO_CHANGE,
+          games_played: winnerProfile.games_played + 1,
+        }).eq("user_id", winnerId),
+        supabase.from("profiles").update({
+          elo_rating: Math.max(0, loserProfile.elo_rating - ELO_CHANGE),
+          games_played: loserProfile.games_played + 1,
+        }).eq("user_id", loserId),
+      ]);
+
+      // Refresh profiles to show updated Elo in modal
+      const [{ data: wp }, { data: bp }] = await Promise.all([
+        supabase.from("profiles").select("*").eq("user_id", match.white_player_id).single(),
+        supabase.from("profiles").select("*").eq("user_id", match.black_player_id).single(),
+      ]);
+      if (wp) setWhiteProfile(wp);
+      if (bp) setBlackProfile(bp);
+    };
+
+    // For draws, still increment games_played
+    if (isDraw) {
+      eloUpdatedRef.current = true;
+      Promise.all([
+        supabase.from("profiles").update({ games_played: whiteProfile.games_played + 1 }).eq("user_id", match.white_player_id),
+        supabase.from("profiles").update({ games_played: blackProfile.games_played + 1 }).eq("user_id", match.black_player_id),
+      ]);
+    } else {
+      updateElo();
+    }
+  }, [match?.status, match?.result, whiteProfile, blackProfile]);
 
   // Timer
   useEffect(() => {
@@ -109,7 +171,6 @@ export default function GameRoom() {
   // Persist timer
   useEffect(() => {
     if (!match || match.status !== "active") return;
-    const isMyTurn = (game.turn() === "w" && playerColor === "white") || (game.turn() === "b" && playerColor === "black");
     if (!isMyTurn) return;
     const interval = setInterval(() => {
       supabase.from("matches").update({
@@ -128,11 +189,9 @@ export default function GameRoom() {
     }).eq("id", match.id);
   };
 
-  const onDrop = useCallback(
+  const executeMove = useCallback(
     (sourceSquare: string, targetSquare: string) => {
-      if (!match || match.status !== "active" || !user) return false;
-      const isWhiteTurn = game.turn() === "w";
-      if ((isWhiteTurn && playerColor !== "white") || (!isWhiteTurn && playerColor !== "black")) return false;
+      if (!match || match.status !== "active" || !user || !isMyTurn) return false;
 
       const gameCopy = new Chess(game.fen());
       const piece = gameCopy.get(sourceSquare as Square);
@@ -142,6 +201,8 @@ export default function GameRoom() {
       const move = gameCopy.move({ from: sourceSquare, to: targetSquare, promotion: isPromotion ? "q" : undefined });
       if (!move) return false;
       setGame(gameCopy);
+      setSelectedSquare(null);
+      setHighlightSquares({});
 
       let status = "active";
       let result: string | null = null;
@@ -164,7 +225,52 @@ export default function GameRoom() {
       lastMoveTimestampRef.current = new Date().toISOString();
       return true;
     },
-    [game, match, user, playerColor, whiteTime, blackTime]
+    [game, match, user, playerColor, whiteTime, blackTime, isMyTurn]
+  );
+
+  const onDrop = useCallback(
+    (sourceSquare: string, targetSquare: string) => {
+      setSelectedSquare(null);
+      setHighlightSquares({});
+      return executeMove(sourceSquare, targetSquare);
+    },
+    [executeMove]
+  );
+
+  // Tap-to-move: click a square
+  const onSquareClick = useCallback(
+    (square: Square) => {
+      if (!isMyTurn) return;
+
+      // If a piece is already selected, try to move there
+      if (selectedSquare) {
+        const moved = executeMove(selectedSquare, square);
+        if (moved) return;
+        // If invalid move, check if clicking own piece to reselect
+      }
+
+      // Select the piece if it belongs to current player
+      const piece = game.get(square);
+      if (piece && piece.color === game.turn()) {
+        setSelectedSquare(square);
+        // Highlight valid moves
+        const moves = game.moves({ square, verbose: true });
+        const highlights: Record<string, React.CSSProperties> = {
+          [square]: { backgroundColor: "hsla(var(--primary), 0.4)", borderRadius: "50%" },
+        };
+        moves.forEach(m => {
+          highlights[m.to] = {
+            background: "radial-gradient(circle, hsla(var(--primary), 0.3) 25%, transparent 25%)",
+            borderRadius: "50%",
+          };
+        });
+        setHighlightSquares(highlights);
+      } else {
+        setSelectedSquare(null);
+        setHighlightSquares({});
+      }
+    },
+    [game, selectedSquare, executeMove, isMyTurn]
   );
 
   const handleRematch = async () => {
@@ -206,26 +312,37 @@ export default function GameRoom() {
 
   return (
     <div className="min-h-screen bg-background">
-      <nav className="border-b border-border px-6 py-3 flex items-center gap-3">
+      <nav className="border-b border-border px-4 sm:px-6 py-3 flex items-center gap-3">
         <Button variant="ghost" size="sm" onClick={() => navigate("/dashboard")}>
           <ArrowLeft className="h-4 w-4 mr-1" /> Back
         </Button>
-        <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+        <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-5 w-5 text-primary" />
-          <span className="font-bold">ChessArena</span>
+          <span className="font-bold">chess8</span>
         </Link>
         {match.status === "completed" && (
           <span className="ml-auto text-sm font-semibold text-primary">Game Over</span>
         )}
       </nav>
 
-      <div className="max-w-5xl mx-auto px-6 py-6">
-        <div className="flex flex-col lg:flex-row gap-6">
-          <div className="flex-1 max-w-[560px] mx-auto lg:mx-0">
+      <div className="max-w-5xl mx-auto px-2 sm:px-6 py-4 sm:py-6">
+        <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
+          <div className="flex-1 w-full max-w-[560px] mx-auto lg:mx-0">
             <div className="space-y-3 animate-reveal-up">
               <PlayerInfo username={topPlayer.username} elo={topPlayer.elo_rating} timeRemaining={topTime} isActive={isTopActive && match.status === "active"} color={topColor as "white" | "black"} />
-              <div className="rounded-lg overflow-hidden shadow-xl shadow-black/30">
-                <Chessboard position={game.fen()} onPieceDrop={onDrop} boardOrientation={playerColor} boardWidth={560} customBoardStyle={{ borderRadius: "0.5rem" }} customDarkSquareStyle={{ backgroundColor: "hsl(145, 25%, 32%)" }} customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 72%)" }} animationDuration={200} />
+              <div className="rounded-lg overflow-hidden shadow-xl shadow-black/30 touch-manipulation">
+                <Chessboard
+                  position={game.fen()}
+                  onPieceDrop={onDrop}
+                  onSquareClick={onSquareClick}
+                  boardOrientation={playerColor}
+                  boardWidth={Math.min(560, typeof window !== "undefined" ? window.innerWidth - 16 : 560)}
+                  customBoardStyle={{ borderRadius: "0.5rem" }}
+                  customDarkSquareStyle={{ backgroundColor: "hsl(145, 25%, 32%)" }}
+                  customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 72%)" }}
+                  customSquareStyles={highlightSquares}
+                  animationDuration={200}
+                />
               </div>
               <PlayerInfo username={bottomPlayer.username} elo={bottomPlayer.elo_rating} timeRemaining={bottomTime} isActive={isBottomActive && match.status === "active"} color={bottomColor as "white" | "black"} />
             </div>

@@ -202,7 +202,7 @@ export default function Tournaments() {
       <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
-          <span className="text-lg font-bold tracking-tight">ChessArena</span>
+          <span className="text-lg font-bold tracking-tight">chess8</span>
         </Link>
         <Link to="/dashboard"><Button variant="ghost" size="sm">Dashboard</Button></Link>
       </nav>
