@@ -21,7 +21,6 @@ export default function Login() {
     setLoading(true);
     try {
       let email = identifier;
-      // If not an email, look up the email by username from profiles
       if (!identifier.includes("@")) {
         const { data: profile } = await supabase
           .from("profiles")
@@ -45,7 +44,7 @@ export default function Login() {
       <div className="w-full max-w-sm animate-reveal-up">
         <Link to="/" className="flex items-center justify-center gap-2 mb-8">
           <Crown className="h-6 w-6 text-primary" />
-          <span className="text-lg font-bold">ChessArena</span>
+          <span className="text-lg font-bold">chess8</span>
         </Link>
 
         <div className="rounded-lg border border-border bg-card p-6">

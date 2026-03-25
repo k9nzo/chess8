@@ -42,7 +42,6 @@ export default function Register() {
     try {
       const isUnique = await checkUsername(username);
       if (!isUnique) { setLoading(false); return; }
-
       await signUp(email, password, username);
       toast({ title: "Account created!", description: "Check your email to confirm, or sign in directly." });
       navigate("/login");
@@ -58,7 +57,7 @@ export default function Register() {
       <div className="w-full max-w-sm animate-reveal-up">
         <Link to="/" className="flex items-center justify-center gap-2 mb-8">
           <Crown className="h-6 w-6 text-primary" />
-          <span className="text-lg font-bold">ChessArena</span>
+          <span className="text-lg font-bold">chess8</span>
         </Link>
 
         <div className="rounded-lg border border-border bg-card p-6">
