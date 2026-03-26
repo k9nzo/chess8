@@ -5,7 +5,8 @@
 @tailwind utilities;
 
 @layer base {
-  :root {
+  :root,
+  .dark {
     --background: 220 20% 10%;
     --foreground: 210 20% 92%;
 
@@ -53,6 +54,57 @@
     --surface-sunken: 220 20% 8%;
     --text-dim: 215 10% 42%;
     --success: 145 63% 42%;
+    --warning: 38 92% 50%;
+  }
+
+  .light {
+    --background: 0 0% 98%;
+    --foreground: 220 15% 15%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 220 15% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 15% 15%;
+
+    --primary: 145 63% 38%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 220 14% 92%;
+    --secondary-foreground: 220 15% 25%;
+
+    --muted: 220 14% 94%;
+    --muted-foreground: 215 10% 45%;
+
+    --accent: 145 63% 38%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 220 13% 87%;
+    --input: 220 13% 87%;
+    --ring: 145 63% 38%;
+
+    --radius: 0.5rem;
+
+    --sidebar-background: 0 0% 97%;
+    --sidebar-foreground: 220 15% 25%;
+    --sidebar-primary: 145 63% 38%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 14% 94%;
+    --sidebar-accent-foreground: 220 15% 25%;
+    --sidebar-border: 220 13% 87%;
+    --sidebar-ring: 145 63% 38%;
+
+    /* Chess-specific tokens */
+    --board-light: 35 30% 82%;
+    --board-dark: 145 25% 42%;
+    --board-highlight: 50 90% 60%;
+    --surface-elevated: 0 0% 100%;
+    --surface-sunken: 220 14% 94%;
+    --text-dim: 215 10% 55%;
+    --success: 145 63% 38%;
     --warning: 38 92% 50%;
   }
 }
