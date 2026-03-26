@@ -42,7 +42,29 @@ export default function Dashboard() {
     fetchStats();
   }, [user]);
 
-  // Listen for match assignment
+  // Heartbeat: keep match_queue entry fresh while searching
+  useEffect(() => {
+    if (!user) return;
+    const heartbeat = setInterval(async () => {
+      await supabase
+        .from("match_queue")
+        .update({ last_seen_at: new Date().toISOString(), is_online: true })
+        .eq("user_id", user.id);
+    }, 15000);
+
+    // Cleanup: mark offline when leaving dashboard
+    const markOffline = async () => {
+      await supabase.from("match_queue").delete().eq("user_id", user.id);
+    };
+    window.addEventListener("beforeunload", markOffline);
+
+    return () => {
+      clearInterval(heartbeat);
+      window.removeEventListener("beforeunload", markOffline);
+      markOffline();
+    };
+  }, [user]);
+
   useEffect(() => {
     if (!user) return;
     const channel = supabase
