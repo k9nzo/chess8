@@ -1,0 +1,2 @@
+ALTER TABLE public.match_queue ADD COLUMN IF NOT EXISTS is_online boolean NOT NULL DEFAULT true;
+ALTER TABLE public.match_queue ADD COLUMN IF NOT EXISTS last_seen_at timestamp with time zone NOT NULL DEFAULT now();
