@@ -4,6 +4,7 @@ import { Chess, Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { Crown, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ThemeToggle from "@/components/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
@@ -320,9 +321,12 @@ export default function GameRoom() {
           <Crown className="h-5 w-5 text-primary" />
           <span className="font-bold">chess8</span>
         </Link>
-        {match.status === "completed" && (
-          <span className="ml-auto text-sm font-semibold text-primary">Game Over</span>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          <ThemeToggle />
+          {match.status === "completed" && (
+            <span className="text-sm font-semibold text-primary">Game Over</span>
+          )}
+        </div>
       </nav>
 
       <div className="max-w-5xl mx-auto px-2 sm:px-6 py-4 sm:py-6">

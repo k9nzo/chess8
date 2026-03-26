@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Crown, Zap, Users, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import ThemeToggle from "@/components/ThemeToggle";
 
 const features = [
   { icon: Zap, title: "Real-Time Play", desc: "Instant move sync via WebSockets" },
@@ -17,6 +18,7 @@ export default function Landing() {
           <span className="text-lg font-bold tracking-tight">chess8</span>
         </Link>
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           <Link to="/login">
             <Button variant="ghost" size="sm">Log In</Button>
           </Link>
