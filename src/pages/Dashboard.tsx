@@ -87,10 +87,14 @@ export default function Dashboard() {
     if (!user) return;
     setFinding(true);
     try {
+      // Only match with users who have been online in the last 30 seconds
+      const thirtySecondsAgo = new Date(Date.now() - 30000).toISOString();
       const { data: queued } = await supabase
         .from("match_queue")
         .select("*")
         .neq("user_id", user.id)
+        .eq("is_online", true)
+        .gte("last_seen_at", thirtySecondsAgo)
         .limit(1)
         .single();
 
