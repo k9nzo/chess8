@@ -132,3 +132,10 @@
   border-radius: var(--radius);
   overflow: hidden;
 }
+
+/* Hide Lovable badge */
+[id*="lovable-badge"],
+a[href*="lovable.dev"],
+div[class*="lovable-badge"] {
+  display: none !important;
+}
