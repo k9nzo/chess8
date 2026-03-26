@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Crown, LogOut, Swords, Trophy, TrendingUp } from "lucide-react";
+import ThemeToggle from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -154,6 +155,7 @@ export default function Dashboard() {
           <Link to="/tournaments">
             <Button variant="ghost" size="sm">Tournaments</Button>
           </Link>
+          <ThemeToggle />
           <span className="text-sm text-muted-foreground">{profile.username}</span>
           <Button variant="ghost" size="sm" onClick={handleSignOut} title="Logout">
             <LogOut className="h-4 w-4" />
