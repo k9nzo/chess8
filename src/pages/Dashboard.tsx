@@ -42,7 +42,29 @@ export default function Dashboard() {
     fetchStats();
   }, [user]);
 
-  // Listen for match assignment
+  // Heartbeat: keep match_queue entry fresh while searching
+  useEffect(() => {
+    if (!user) return;
+    const heartbeat = setInterval(async () => {
+      await supabase
+        .from("match_queue")
+        .update({ last_seen_at: new Date().toISOString(), is_online: true })
+        .eq("user_id", user.id);
+    }, 15000);
+
+    // Cleanup: mark offline when leaving dashboard
+    const markOffline = async () => {
+      await supabase.from("match_queue").delete().eq("user_id", user.id);
+    };
+    window.addEventListener("beforeunload", markOffline);
+
+    return () => {
+      clearInterval(heartbeat);
+      window.removeEventListener("beforeunload", markOffline);
+      markOffline();
+    };
+  }, [user]);
+
   useEffect(() => {
     if (!user) return;
     const channel = supabase
@@ -65,10 +87,14 @@ export default function Dashboard() {
     if (!user) return;
     setFinding(true);
     try {
+      // Only match with users who have been online in the last 30 seconds
+      const thirtySecondsAgo = new Date(Date.now() - 30000).toISOString();
       const { data: queued } = await supabase
         .from("match_queue")
         .select("*")
         .neq("user_id", user.id)
+        .eq("is_online", true)
+        .gte("last_seen_at", thirtySecondsAgo)
         .limit(1)
         .single();
 
@@ -90,7 +116,7 @@ export default function Dashboard() {
         if (match) navigate(`/game/${match.id}`);
         if (error) throw error;
       } else {
-        await supabase.from("match_queue").upsert({ user_id: user.id });
+        await supabase.from("match_queue").upsert({ user_id: user.id, is_online: true, last_seen_at: new Date().toISOString() });
         toast({ title: "Searching for opponent…", description: "You'll be matched automatically." });
       }
     } catch (err: any) {
