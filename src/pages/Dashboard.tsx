@@ -116,7 +116,7 @@ export default function Dashboard() {
         if (match) navigate(`/game/${match.id}`);
         if (error) throw error;
       } else {
-        await supabase.from("match_queue").upsert({ user_id: user.id });
+        await supabase.from("match_queue").upsert({ user_id: user.id, is_online: true, last_seen_at: new Date().toISOString() });
         toast({ title: "Searching for opponent…", description: "You'll be matched automatically." });
       }
     } catch (err: any) {
