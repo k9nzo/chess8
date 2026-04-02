@@ -4,6 +4,7 @@ import { Crown, Trophy, Users, UserPlus, UserMinus, Plus, Copy, Swords } from "l
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import ThemeToggle from "@/components/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -126,23 +127,13 @@ export default function Tournaments() {
   const joinByCode = async () => {
     if (!user || !joinCodeInput.trim()) return;
     const { data: t } = await supabase
-      .from("tournaments")
-      .select("id")
-      .eq("join_code", joinCodeInput.trim().toUpperCase())
-      .single();
-    if (!t) {
-      toast({ title: "Not found", description: "Invalid join code.", variant: "destructive" });
-      return;
-    }
-    const { error } = await supabase.from("tournament_registrations").insert({
-      tournament_id: t.id, user_id: user.id,
-    });
+      .from("tournaments").select("id").eq("join_code", joinCodeInput.trim().toUpperCase()).single();
+    if (!t) { toast({ title: "Not found", description: "Invalid join code.", variant: "destructive" }); return; }
+    const { error } = await supabase.from("tournament_registrations").insert({ tournament_id: t.id, user_id: user.id });
     if (error) {
       toast({ title: "Error", description: error.message.includes("duplicate") ? "Already registered" : error.message, variant: "destructive" });
     } else {
-      toast({ title: "Joined!" });
-      setJoinCodeInput("");
-      fetchData();
+      toast({ title: "Joined!" }); setJoinCodeInput(""); fetchData();
     }
   };
 
@@ -169,18 +160,12 @@ export default function Tournaments() {
       fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
       rated: false,
     }).select().single();
-
     if (match) {
       await supabase.from("tournament_matches").insert({
-        tournament_id: tournamentId,
-        match_id: match.id,
-        round,
-        player1_id: p1,
-        player2_id: p2,
-        status: "active",
+        tournament_id: tournamentId, match_id: match.id, round,
+        player1_id: p1, player2_id: p2, status: "active",
       } as any);
-      toast({ title: "Match created!" });
-      fetchData();
+      toast({ title: "Match created!" }); fetchData();
     }
   };
 
@@ -199,12 +184,15 @@ export default function Tournaments() {
 
   return (
     <div className="min-h-screen bg-background">
-      <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+      <nav className="border-b border-border/50 px-6 py-4 flex items-center justify-between bg-card/60 backdrop-blur-xl">
+        <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
           <span className="text-lg font-bold tracking-tight">chess8</span>
         </Link>
-        <Link to="/dashboard"><Button variant="ghost" size="sm">Dashboard</Button></Link>
+        <div className="flex items-center gap-3">
+          <ThemeToggle />
+          <Link to="/dashboard"><Button variant="ghost" size="sm" className="rounded-xl">Dashboard</Button></Link>
+        </div>
       </nav>
 
       <div className="max-w-4xl mx-auto px-6 py-10">
@@ -215,27 +203,25 @@ export default function Tournaments() {
 
         {user && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10 animate-reveal-up" style={{ animationDelay: "100ms" }}>
-            {/* Create Tournament */}
-            <div className="rounded-lg border border-border bg-card p-5 space-y-3">
+            <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 space-y-3 shadow-lg">
               <h3 className="font-semibold flex items-center gap-2"><Plus className="h-4 w-4" /> Host a Tournament</h3>
               <div>
                 <Label className="text-xs text-muted-foreground">Name</Label>
-                <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Tournament name" />
+                <Input value={newName} onChange={e => setNewName(e.target.value)} placeholder="Tournament name" className="rounded-xl" />
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground">Description (optional)</Label>
-                <Input value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="Description" />
+                <Input value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="Description" className="rounded-xl" />
               </div>
-              <Button onClick={createTournament} disabled={creating || !newName.trim()} className="w-full">
+              <Button onClick={createTournament} disabled={creating || !newName.trim()} className="w-full rounded-xl">
                 Create Tournament
               </Button>
             </div>
 
-            {/* Join by Code */}
-            <div className="rounded-lg border border-border bg-card p-5 space-y-3">
+            <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 space-y-3 shadow-lg">
               <h3 className="font-semibold">Join by Code</h3>
-              <Input value={joinCodeInput} onChange={e => setJoinCodeInput(e.target.value.toUpperCase())} placeholder="Enter 6-character code" maxLength={6} className="font-mono text-center text-lg tracking-widest" />
-              <Button onClick={joinByCode} disabled={joinCodeInput.length !== 6} className="w-full" variant="outline">
+              <Input value={joinCodeInput} onChange={e => setJoinCodeInput(e.target.value.toUpperCase())} placeholder="Enter 6-character code" maxLength={6} className="font-mono text-center text-lg tracking-widest rounded-xl" />
+              <Button onClick={joinByCode} disabled={joinCodeInput.length !== 6} className="w-full rounded-xl" variant="outline">
                 Join Tournament
               </Button>
             </div>
@@ -243,7 +229,7 @@ export default function Tournaments() {
         )}
 
         {tournaments.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card p-8 text-center text-muted-foreground">
+          <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-8 text-center text-muted-foreground shadow-lg">
             No tournaments yet. Host one above!
           </div>
         ) : (
@@ -256,8 +242,8 @@ export default function Tournaments() {
               const maxRound = tMatches.length > 0 ? Math.max(...tMatches.map(m => m.round)) : 0;
 
               return (
-                <div key={t.id} className="rounded-lg border border-border bg-card animate-reveal-up">
-                  <div className="px-6 py-5 border-b border-border">
+                <div key={t.id} className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl shadow-lg animate-reveal-up">
+                  <div className="px-6 py-5 border-b border-border/50">
                     <div className="flex items-center justify-between flex-wrap gap-2">
                       <div>
                         <h2 className="text-xl font-bold">{t.name}</h2>
@@ -271,16 +257,16 @@ export default function Tournaments() {
                       <div className="flex gap-2">
                         {user && !isHost && (
                           isRegistered ? (
-                            <Button variant="outline" size="sm" onClick={() => unregister(t.id)}>
+                            <Button variant="outline" size="sm" onClick={() => unregister(t.id)} className="rounded-xl">
                               <UserMinus className="h-4 w-4 mr-1" /> Leave
                             </Button>
                           ) : (
-                            <Button size="sm" onClick={() => register(t.id)}>
+                            <Button size="sm" onClick={() => register(t.id)} className="rounded-xl">
                               <UserPlus className="h-4 w-4 mr-1" /> Join
                             </Button>
                           )
                         )}
-                        {isHost && <span className="text-xs bg-primary/20 text-primary px-2 py-1 rounded font-semibold">Host</span>}
+                        {isHost && <span className="text-xs bg-primary/20 text-primary px-2.5 py-1 rounded-full font-semibold">Host</span>}
                       </div>
                     </div>
                   </div>
@@ -294,25 +280,17 @@ export default function Tournaments() {
                     {tRegs.length > 0 && (
                       <div className="space-y-1.5">
                         {tRegs.map((reg) => (
-                          <div key={reg.id} className="flex items-center justify-between rounded-md bg-secondary/50 px-3 py-2">
+                          <div key={reg.id} className="flex items-center justify-between rounded-xl bg-secondary/50 px-3 py-2">
                             <div>
                               <span className="text-sm font-medium">{reg.username}</span>
                               <span className="text-xs text-muted-foreground ml-2">{reg.elo_rating} Elo</span>
                             </div>
                             {isHost && user && reg.user_id !== user.id && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => {
-                                  // Pick first unpaired player or pair with selected
-                                  const unpaired = tRegs.find(r => r.user_id !== reg.user_id && r.user_id !== user.id);
-                                  if (unpaired) {
-                                    pairPlayers(t.id, reg.user_id, unpaired.user_id, maxRound + 1);
-                                  } else {
-                                    toast({ title: "Need at least 2 other players to pair" });
-                                  }
-                                }}
-                              >
+                              <Button size="sm" variant="ghost" className="rounded-xl" onClick={() => {
+                                const unpaired = tRegs.find(r => r.user_id !== reg.user_id && r.user_id !== user.id);
+                                if (unpaired) { pairPlayers(t.id, reg.user_id, unpaired.user_id, maxRound + 1); }
+                                else { toast({ title: "Need at least 2 other players to pair" }); }
+                              }}>
                                 <Swords className="h-3.5 w-3.5" />
                               </Button>
                             )}
@@ -321,16 +299,13 @@ export default function Tournaments() {
                       </div>
                     )}
 
-                    {/* Tournament Matches */}
                     {tMatches.length > 0 && (
                       <div>
                         <h3 className="text-sm font-semibold text-muted-foreground mb-2">Tournament Matches</h3>
                         <div className="space-y-1.5">
                           {tMatches.map(m => (
-                            <div key={m.id} className="flex items-center justify-between rounded-md bg-muted/50 px-3 py-2 text-sm">
-                              <span>
-                                R{m.round}: {m.player1_username} vs {m.player2_username}
-                              </span>
+                            <div key={m.id} className="flex items-center justify-between rounded-xl bg-muted/50 px-3 py-2 text-sm">
+                              <span>R{m.round}: {m.player1_username} vs {m.player2_username}</span>
                               <span className={`font-semibold ${m.winner_username ? "text-primary" : "text-muted-foreground"}`}>
                                 {m.winner_username ? `Winner: ${m.winner_username}` : m.status === "active" ? "In Progress" : "Pending"}
                               </span>

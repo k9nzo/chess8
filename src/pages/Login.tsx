@@ -47,21 +47,26 @@ export default function Login() {
           <span className="text-lg font-bold">chess8</span>
         </Link>
 
-        <div className="rounded-lg border border-border bg-card p-6">
+        <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-xl p-6 shadow-lg">
           <h2 className="text-xl font-semibold mb-6 text-center">Welcome back</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <Label htmlFor="identifier">Email or Username</Label>
-              <Input id="identifier" value={identifier} onChange={e => setIdentifier(e.target.value)} required className="mt-1.5" placeholder="you@example.com or username" />
+              <Input id="identifier" value={identifier} onChange={e => setIdentifier(e.target.value)} required className="mt-1.5 rounded-xl" placeholder="you@example.com or username" />
             </div>
             <div>
               <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} required className="mt-1.5" />
+              <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} required className="mt-1.5 rounded-xl" />
             </div>
-            <Button type="submit" className="w-full font-semibold" disabled={loading}>
+            <Button type="submit" className="w-full font-semibold rounded-xl" disabled={loading}>
               {loading ? "Signing in…" : "Sign In"}
             </Button>
           </form>
+          <div className="text-center mt-3">
+            <Link to="/forgot-password" className="text-sm text-primary hover:underline">
+              Forgot password?
+            </Link>
+          </div>
         </div>
 
         <p className="text-center text-sm text-muted-foreground mt-4">

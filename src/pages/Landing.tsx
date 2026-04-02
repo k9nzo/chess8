@@ -12,7 +12,7 @@ const features = [
 export default function Landing() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
+      <nav className="border-b border-border/50 px-6 py-4 flex items-center justify-between bg-card/60 backdrop-blur-xl sticky top-0 z-50">
         <Link to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
           <span className="text-lg font-bold tracking-tight">chess8</span>
@@ -20,17 +20,17 @@ export default function Landing() {
         <div className="flex items-center gap-3">
           <ThemeToggle />
           <Link to="/login">
-            <Button variant="ghost" size="sm">Log In</Button>
+            <Button variant="ghost" size="sm" className="rounded-xl">Log In</Button>
           </Link>
           <Link to="/register">
-            <Button size="sm">Register</Button>
+            <Button size="sm" className="rounded-xl">Register</Button>
           </Link>
         </div>
       </nav>
 
       <main className="flex-1 flex items-center justify-center px-6">
         <div className="max-w-2xl text-center animate-reveal-up">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary px-4 py-1.5 text-sm text-muted-foreground mb-8">
+          <div className="inline-flex items-center gap-2 rounded-full border border-border/50 bg-secondary/60 backdrop-blur-sm px-4 py-1.5 text-sm text-muted-foreground mb-8">
             <span className="h-2 w-2 rounded-full bg-primary animate-pulse" />
             Live multiplayer chess
           </div>
@@ -42,12 +42,12 @@ export default function Landing() {
           </p>
           <div className="flex items-center justify-center gap-4">
             <Link to="/register">
-              <Button size="lg" className="px-8 font-semibold active:scale-[0.97] transition-transform">
+              <Button size="lg" className="px-8 font-semibold rounded-2xl active:scale-[0.97] transition-transform shadow-lg shadow-primary/20">
                 Start Playing
               </Button>
             </Link>
             <Link to="/login">
-              <Button variant="outline" size="lg" className="px-8 font-semibold active:scale-[0.97] transition-transform">
+              <Button variant="outline" size="lg" className="px-8 font-semibold rounded-2xl active:scale-[0.97] transition-transform">
                 Sign In
               </Button>
             </Link>
@@ -55,11 +55,11 @@ export default function Landing() {
         </div>
       </main>
 
-      <section className="border-t border-border px-6 py-16">
+      <section className="border-t border-border/50 px-6 py-16">
         <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8">
           {features.map((f, i) => (
             <div key={f.title} className="text-center animate-reveal-up" style={{ animationDelay: `${i * 100 + 200}ms` }}>
-              <div className="inline-flex items-center justify-center h-12 w-12 rounded-lg bg-secondary mb-4">
+              <div className="inline-flex items-center justify-center h-14 w-14 rounded-2xl bg-secondary/60 backdrop-blur-sm mb-4 shadow-sm">
                 <f.icon className="h-6 w-6 text-primary" />
               </div>
               <h3 className="font-semibold mb-1">{f.title}</h3>
