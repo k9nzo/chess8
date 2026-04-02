@@ -60,7 +60,7 @@ export default function Register() {
           <span className="text-lg font-bold">chess8</span>
         </Link>
 
-        <div className="rounded-lg border border-border bg-card p-6">
+        <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-xl p-6 shadow-lg">
           <h2 className="text-xl font-semibold mb-6 text-center">Create your account</h2>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
