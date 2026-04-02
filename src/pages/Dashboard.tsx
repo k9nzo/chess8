@@ -25,7 +25,6 @@ export default function Dashboard() {
     if (!authLoading && !user) navigate("/login");
   }, [user, authLoading]);
 
-  // Fetch real-time stats
   useEffect(() => {
     if (!user) return;
     refreshProfile();
@@ -43,7 +42,6 @@ export default function Dashboard() {
     fetchStats();
   }, [user]);
 
-  // Heartbeat: keep match_queue entry fresh while searching
   useEffect(() => {
     if (!user) return;
     const heartbeat = setInterval(async () => {
@@ -52,13 +50,10 @@ export default function Dashboard() {
         .update({ last_seen_at: new Date().toISOString(), is_online: true })
         .eq("user_id", user.id);
     }, 15000);
-
-    // Cleanup: mark offline when leaving dashboard
     const markOffline = async () => {
       await supabase.from("match_queue").delete().eq("user_id", user.id);
     };
     window.addEventListener("beforeunload", markOffline);
-
     return () => {
       clearInterval(heartbeat);
       window.removeEventListener("beforeunload", markOffline);
@@ -88,7 +83,6 @@ export default function Dashboard() {
     if (!user) return;
     setFinding(true);
     try {
-      // Only match with users who have been online in the last 30 seconds
       const thirtySecondsAgo = new Date(Date.now() - 30000).toISOString();
       const { data: queued } = await supabase
         .from("match_queue")
@@ -146,18 +140,18 @@ export default function Dashboard() {
     <div className="min-h-screen bg-background">
       <ChallengeNotifications userId={user.id} />
 
-      <nav className="border-b border-border px-6 py-4 flex items-center justify-between">
+      <nav className="border-b border-border/50 px-6 py-4 flex items-center justify-between bg-card/60 backdrop-blur-xl sticky top-0 z-50">
         <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
           <span className="text-lg font-bold">chess8</span>
         </Link>
         <div className="flex items-center gap-3">
           <Link to="/tournaments">
-            <Button variant="ghost" size="sm">Tournaments</Button>
+            <Button variant="ghost" size="sm" className="rounded-xl">Tournaments</Button>
           </Link>
           <ThemeToggle />
           <span className="text-sm text-muted-foreground">{profile.username}</span>
-          <Button variant="ghost" size="sm" onClick={handleSignOut} title="Logout">
+          <Button variant="ghost" size="sm" onClick={handleSignOut} title="Logout" className="rounded-xl">
             <LogOut className="h-4 w-4" />
           </Button>
         </div>
@@ -166,19 +160,19 @@ export default function Dashboard() {
       <div className="max-w-4xl mx-auto px-6 py-10">
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10 animate-reveal-up">
-          <div className="rounded-lg border border-border bg-card p-5">
+          <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 shadow-lg">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
               <Trophy className="h-4 w-4" /> Rating
             </div>
             <div className="text-3xl font-bold tabular-nums">{profile.elo_rating}</div>
           </div>
-          <div className="rounded-lg border border-border bg-card p-5">
+          <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 shadow-lg">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
               <Swords className="h-4 w-4" /> Games Played
             </div>
             <div className="text-3xl font-bold tabular-nums">{stats.gamesPlayed}</div>
           </div>
-          <div className="rounded-lg border border-border bg-card p-5">
+          <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 shadow-lg">
             <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
               <TrendingUp className="h-4 w-4" /> Win Rate
             </div>
@@ -201,7 +195,7 @@ export default function Dashboard() {
           </div>
           <Button
             size="lg"
-            className="w-full font-semibold text-lg py-6 active:scale-[0.98] transition-transform"
+            className="w-full font-semibold text-lg py-6 active:scale-[0.98] transition-transform rounded-2xl shadow-lg shadow-primary/20"
             onClick={findMatch}
             disabled={finding}
           >
