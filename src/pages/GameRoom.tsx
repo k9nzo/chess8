@@ -11,6 +11,8 @@ import type { Tables } from "@/integrations/supabase/types";
 import PlayerInfo from "@/components/chess/PlayerInfo";
 import MoveHistory from "@/components/chess/MoveHistory";
 import GameOverModal from "@/components/chess/GameOverModal";
+import CapturedPieces from "@/components/chess/CapturedPieces";
+import GameActions from "@/components/chess/GameActions";
 import { useToast } from "@/hooks/use-toast";
 
 type Match = Tables<"matches">;
@@ -33,18 +35,41 @@ export default function GameRoom() {
   const [showGameOver, setShowGameOver] = useState(false);
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [highlightSquares, setHighlightSquares] = useState<Record<string, React.CSSProperties>>({});
+  const [preMove, setPreMove] = useState<{ from: Square; to: Square } | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastMoveTimestampRef = useRef<string | null>(null);
   const eloUpdatedRef = useRef(false);
+  const timeoutFiredRef = useRef(false);
 
   const playerColor = match
     ? match.white_player_id === user?.id ? "white" : "black"
     : "white";
 
-  const isMyTurn = match?.status === "active" && (
-    (game.turn() === "w" && playerColor === "white") ||
-    (game.turn() === "b" && playerColor === "black")
-  );
+  const myTurnChar = playerColor === "white" ? "w" : "b";
+
+  const isMyTurn = match?.status === "active" && game.turn() === myTurnChar;
+
+  // Check visualization
+  const getCheckSquare = (): Record<string, React.CSSProperties> => {
+    if (!game.isCheck()) return {};
+    const board = game.board();
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const sq = board[r][c];
+        if (sq && sq.type === "k" && sq.color === game.turn()) {
+          const file = String.fromCharCode(97 + c);
+          const rank = String(8 - r);
+          return {
+            [`${file}${rank}`]: {
+              background: "radial-gradient(circle, rgba(255,0,0,0.6) 0%, rgba(255,0,0,0.2) 60%, transparent 70%)",
+              borderRadius: "50%",
+            },
+          };
+        }
+      }
+    }
+    return {};
+  };
 
   // Initial fetch
   useEffect(() => {
@@ -102,12 +127,21 @@ export default function GameRoom() {
     return () => { supabase.removeChannel(channel); };
   }, [id, user]);
 
+  // Execute pre-move when it becomes our turn
+  useEffect(() => {
+    if (!preMove || !isMyTurn || !match || match.status !== "active") return;
+    const { from, to } = preMove;
+    setPreMove(null);
+    // Small delay to ensure state is settled
+    setTimeout(() => {
+      executeMove(from, to);
+    }, 50);
+  }, [isMyTurn, preMove]);
+
   // Elo update on game completion
   useEffect(() => {
     if (!match || match.status !== "completed" || !whiteProfile || !blackProfile || eloUpdatedRef.current) return;
     if (!match.rated) return;
-
-    // Only the winner (or white in draw) processes Elo to avoid double-update
     const shouldProcess = match.winner_id
       ? match.winner_id === user?.id
       : match.white_player_id === user?.id;
@@ -117,7 +151,13 @@ export default function GameRoom() {
     const isDraw = match.result === "draw";
 
     const updateElo = async () => {
-      if (isDraw) return; // 0 change for draws
+      if (isDraw) {
+        await Promise.all([
+          supabase.from("profiles").update({ games_played: whiteProfile.games_played + 1 }).eq("user_id", match.white_player_id),
+          supabase.from("profiles").update({ games_played: blackProfile.games_played + 1 }).eq("user_id", match.black_player_id),
+        ]);
+        return;
+      }
       const winnerId = match.winner_id!;
       const loserId = winnerId === match.white_player_id ? match.black_player_id : match.white_player_id;
       const winnerProfile = winnerId === whiteProfile.user_id ? whiteProfile : blackProfile;
@@ -134,7 +174,6 @@ export default function GameRoom() {
         }).eq("user_id", loserId),
       ]);
 
-      // Refresh profiles to show updated Elo in modal
       const [{ data: wp }, { data: bp }] = await Promise.all([
         supabase.from("profiles").select("*").eq("user_id", match.white_player_id).single(),
         supabase.from("profiles").select("*").eq("user_id", match.black_player_id).single(),
@@ -142,28 +181,32 @@ export default function GameRoom() {
       if (wp) setWhiteProfile(wp);
       if (bp) setBlackProfile(bp);
     };
-
-    // For draws, still increment games_played
-    if (isDraw) {
-      eloUpdatedRef.current = true;
-      Promise.all([
-        supabase.from("profiles").update({ games_played: whiteProfile.games_played + 1 }).eq("user_id", match.white_player_id),
-        supabase.from("profiles").update({ games_played: blackProfile.games_played + 1 }).eq("user_id", match.black_player_id),
-      ]);
-    } else {
-      updateElo();
-    }
+    updateElo();
   }, [match?.status, match?.result, whiteProfile, blackProfile]);
 
   // Timer
   useEffect(() => {
     if (!match || match.status !== "active") return;
     if (timerRef.current) clearInterval(timerRef.current);
+    timeoutFiredRef.current = false;
     timerRef.current = setInterval(() => {
+      if (timeoutFiredRef.current) return;
       if (game.turn() === "w") {
-        setWhiteTime(prev => { if (prev <= 0) { handleTimeout("black"); return 0; } return prev - 1; });
+        setWhiteTime(prev => {
+          if (prev <= 1) {
+            if (!timeoutFiredRef.current) { timeoutFiredRef.current = true; handleTimeout("black"); }
+            return 0;
+          }
+          return prev - 1;
+        });
       } else {
-        setBlackTime(prev => { if (prev <= 0) { handleTimeout("white"); return 0; } return prev - 1; });
+        setBlackTime(prev => {
+          if (prev <= 1) {
+            if (!timeoutFiredRef.current) { timeoutFiredRef.current = true; handleTimeout("white"); }
+            return 0;
+          }
+          return prev - 1;
+        });
       }
     }, 1000);
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
@@ -171,32 +214,49 @@ export default function GameRoom() {
 
   // Persist timer
   useEffect(() => {
-    if (!match || match.status !== "active") return;
-    if (!isMyTurn) return;
+    if (!match || match.status !== "active" || !isMyTurn) return;
     const interval = setInterval(() => {
       supabase.from("matches").update({
         white_time_remaining: whiteTime, black_time_remaining: blackTime,
       }).eq("id", match.id).then();
     }, 10000);
     return () => clearInterval(interval);
-  }, [match?.id, match?.status, playerColor, game.turn(), whiteTime, blackTime]);
+  }, [match?.id, match?.status, game.turn(), whiteTime, blackTime]);
 
   const handleTimeout = async (winner: "white" | "black") => {
     if (!match || !user) return;
     if (timerRef.current) clearInterval(timerRef.current);
     const winnerId = winner === "white" ? match.white_player_id : match.black_player_id;
     await supabase.from("matches").update({
-      status: "completed", result: winner, winner_id: winnerId,
+      status: "completed", result: `${winner}_timeout`, winner_id: winnerId,
+      white_time_remaining: winner === "white" ? whiteTime : 0,
+      black_time_remaining: winner === "black" ? blackTime : 0,
     }).eq("id", match.id);
   };
 
   const executeMove = useCallback(
     (sourceSquare: string, targetSquare: string) => {
-      if (!match || match.status !== "active" || !user || !isMyTurn) return false;
+      if (!match || match.status !== "active" || !user) return false;
+
+      // STRICT: Only allow moving your own color
+      const piece = game.get(sourceSquare as Square);
+      if (!piece) return false;
+      if ((playerColor === "white" && piece.color !== "w") || (playerColor === "black" && piece.color !== "b")) return false;
+
+      // If not my turn, queue as pre-move
+      if (!isMyTurn) {
+        setPreMove({ from: sourceSquare as Square, to: targetSquare as Square });
+        setHighlightSquares({
+          [sourceSquare]: { backgroundColor: "hsla(200, 80%, 50%, 0.4)" },
+          [targetSquare]: { backgroundColor: "hsla(200, 80%, 50%, 0.4)" },
+        });
+        setSelectedSquare(null);
+        toast({ title: "Pre-move queued", description: `${sourceSquare} → ${targetSquare}` });
+        return true;
+      }
 
       const gameCopy = new Chess(game.fen());
-      const piece = gameCopy.get(sourceSquare as Square);
-      const isPromotion = piece?.type === "p" &&
+      const isPromotion = piece.type === "p" &&
         ((piece.color === "w" && targetSquare[1] === "8") || (piece.color === "b" && targetSquare[1] === "1"));
 
       const move = gameCopy.move({ from: sourceSquare, to: targetSquare, promotion: isPromotion ? "q" : undefined });
@@ -232,29 +292,25 @@ export default function GameRoom() {
   const onDrop = useCallback(
     (sourceSquare: string, targetSquare: string) => {
       setSelectedSquare(null);
-      setHighlightSquares({});
+      // Don't clear highlights if we might be setting a pre-move
       return executeMove(sourceSquare, targetSquare);
     },
     [executeMove]
   );
 
-  // Tap-to-move: click a square
   const onSquareClick = useCallback(
     (square: Square) => {
-      if (!isMyTurn) return;
+      const piece = game.get(square);
 
-      // If a piece is already selected, try to move there
+      // If a piece is already selected, try to move
       if (selectedSquare) {
         const moved = executeMove(selectedSquare, square);
         if (moved) return;
-        // If invalid move, check if clicking own piece to reselect
       }
 
-      // Select the piece if it belongs to current player
-      const piece = game.get(square);
-      if (piece && piece.color === game.turn()) {
+      // Select piece only if it's the player's own color
+      if (piece && ((playerColor === "white" && piece.color === "w") || (playerColor === "black" && piece.color === "b"))) {
         setSelectedSquare(square);
-        // Highlight valid moves
         const moves = game.moves({ square, verbose: true });
         const highlights: Record<string, React.CSSProperties> = {
           [square]: { backgroundColor: "hsla(var(--primary), 0.4)", borderRadius: "50%" },
@@ -271,8 +327,53 @@ export default function GameRoom() {
         setHighlightSquares({});
       }
     },
-    [game, selectedSquare, executeMove, isMyTurn]
+    [game, selectedSquare, executeMove, playerColor]
   );
+
+  // Only allow dragging own pieces
+  const isDraggablePiece = useCallback(
+    ({ piece }: { piece: string }) => {
+      if (!match || match.status !== "active") return false;
+      const pieceColor = piece[0] === "w" ? "white" : "black";
+      return pieceColor === playerColor;
+    },
+    [match, playerColor]
+  );
+
+  const handleResign = async () => {
+    if (!match || !user) return;
+    const winnerId = match.white_player_id === user.id ? match.black_player_id : match.white_player_id;
+    await supabase.from("matches").update({
+      status: "completed", result: "resignation", winner_id: winnerId,
+      white_time_remaining: whiteTime, black_time_remaining: blackTime,
+    }).eq("id", match.id);
+  };
+
+  const handleOfferDraw = async () => {
+    if (!match || !user) return;
+    // Simplified: instant draw (in production you'd have an accept/decline flow)
+    await supabase.from("matches").update({
+      status: "completed", result: "draw",
+      white_time_remaining: whiteTime, black_time_remaining: blackTime,
+    }).eq("id", match.id);
+    toast({ title: "Game drawn", description: "The game ended in a draw." });
+  };
+
+  const handleAddTime = async () => {
+    if (!match || !user) return;
+    // Add 30s to opponent's clock
+    const opponentColor = playerColor === "white" ? "black" : "white";
+    if (opponentColor === "white") {
+      const newTime = whiteTime + 30;
+      setWhiteTime(newTime);
+      await supabase.from("matches").update({ white_time_remaining: newTime }).eq("id", match.id);
+    } else {
+      const newTime = blackTime + 30;
+      setBlackTime(newTime);
+      await supabase.from("matches").update({ black_time_remaining: newTime }).eq("id", match.id);
+    }
+    toast({ title: "+30 seconds", description: `Added 30s to opponent's clock.` });
+  };
 
   const handleRematch = async () => {
     if (!match || !user) return;
@@ -311,10 +412,18 @@ export default function GameRoom() {
   const isTopActive = (topColor === "white" && game.turn() === "w") || (topColor === "black" && game.turn() === "b");
   const isBottomActive = !isTopActive;
 
+  // Merge highlights: selected square highlights + check highlight
+  const mergedHighlights = { ...highlightSquares, ...getCheckSquare() };
+  // Pre-move highlights
+  if (preMove && !isMyTurn) {
+    mergedHighlights[preMove.from] = { backgroundColor: "hsla(200, 80%, 50%, 0.35)" };
+    mergedHighlights[preMove.to] = { backgroundColor: "hsla(200, 80%, 50%, 0.35)" };
+  }
+
   return (
     <div className="min-h-screen bg-background">
-      <nav className="border-b border-border px-4 sm:px-6 py-3 flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={() => navigate("/dashboard")}>
+      <nav className="border-b border-border/50 px-4 sm:px-6 py-3 flex items-center gap-3 bg-card/60 backdrop-blur-xl">
+        <Button variant="ghost" size="sm" onClick={() => navigate("/dashboard")} className="rounded-xl">
           <ArrowLeft className="h-4 w-4 mr-1" /> Back
         </Button>
         <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
@@ -324,7 +433,7 @@ export default function GameRoom() {
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
           {match.status === "completed" && (
-            <span className="text-sm font-semibold text-primary">Game Over</span>
+            <span className="text-sm font-semibold text-primary px-3 py-1 rounded-full bg-primary/10">Game Over</span>
           )}
         </div>
       </nav>
@@ -332,23 +441,41 @@ export default function GameRoom() {
       <div className="max-w-5xl mx-auto px-2 sm:px-6 py-4 sm:py-6">
         <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
           <div className="flex-1 w-full max-w-[560px] mx-auto lg:mx-0">
-            <div className="space-y-3 animate-reveal-up">
+            <div className="space-y-2 animate-reveal-up">
               <PlayerInfo username={topPlayer.username} elo={topPlayer.elo_rating} timeRemaining={topTime} isActive={isTopActive && match.status === "active"} color={topColor as "white" | "black"} />
-              <div className="rounded-lg overflow-hidden shadow-xl shadow-black/30 touch-manipulation">
+              <CapturedPieces game={game} color={topColor === "white" ? "black" : "white"} />
+
+              <div className="rounded-2xl overflow-hidden shadow-2xl shadow-black/20 ring-1 ring-border/30 touch-manipulation">
                 <Chessboard
                   position={game.fen()}
                   onPieceDrop={onDrop}
                   onSquareClick={onSquareClick}
+                  isDraggablePiece={isDraggablePiece}
                   boardOrientation={playerColor}
                   boardWidth={Math.min(560, typeof window !== "undefined" ? window.innerWidth - 16 : 560)}
-                  customBoardStyle={{ borderRadius: "0.5rem" }}
+                  customBoardStyle={{ borderRadius: "1rem" }}
                   customDarkSquareStyle={{ backgroundColor: "hsl(145, 25%, 32%)" }}
                   customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 72%)" }}
-                  customSquareStyles={highlightSquares}
+                  customSquareStyles={mergedHighlights}
                   animationDuration={200}
                 />
               </div>
+
+              <CapturedPieces game={game} color={topColor === "white" ? "white" : "black"} />
               <PlayerInfo username={bottomPlayer.username} elo={bottomPlayer.elo_rating} timeRemaining={bottomTime} isActive={isBottomActive && match.status === "active"} color={bottomColor as "white" | "black"} />
+
+              {match.status === "active" && (
+                <div className="pt-2">
+                  <GameActions
+                    onResign={handleResign}
+                    onOfferDraw={handleOfferDraw}
+                    onAddTime={handleAddTime}
+                    hasPreMove={!!preMove}
+                    onCancelPreMove={() => { setPreMove(null); setHighlightSquares({}); }}
+                    disabled={match.status !== "active"}
+                  />
+                </div>
+              )}
             </div>
           </div>
           <div className="w-full lg:w-64 animate-reveal-up" style={{ animationDelay: "150ms" }}>

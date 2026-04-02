@@ -23,16 +23,7 @@ interface GameOverModalProps {
 }
 
 export default function GameOverModal({
-  open,
-  result,
-  winnerId,
-  userId,
-  whiteUsername,
-  blackUsername,
-  whiteElo,
-  blackElo,
-  onRematch,
-  onDashboard,
+  open, result, winnerId, userId, whiteUsername, blackUsername, whiteElo, blackElo, onRematch, onDashboard,
 }: GameOverModalProps) {
   const isDraw = result === "draw";
   const isWinner = winnerId === userId;
@@ -43,12 +34,15 @@ export default function GameOverModal({
   if (isDraw) {
     title = "Draw!";
     description = "The game ended in a draw.";
-  } else if (result === "white") {
+  } else if (result === "white" || result === "white_timeout") {
     title = `${whiteUsername} Wins!`;
-    description = "White wins by checkmate.";
-  } else if (result === "black") {
+    description = result === "white_timeout" ? "Black ran out of time." : "White wins by checkmate.";
+  } else if (result === "black" || result === "black_timeout") {
     title = `${blackUsername} Wins!`;
-    description = "Black wins by checkmate.";
+    description = result === "black_timeout" ? "White ran out of time." : "Black wins by checkmate.";
+  } else if (result === "resignation") {
+    title = isWinner ? "You Won!" : "You Lost!";
+    description = "Game ended by resignation.";
   } else if (result) {
     title = isWinner ? "You Won!" : "You Lost!";
     description = "Game completed.";
@@ -56,9 +50,9 @@ export default function GameOverModal({
 
   return (
     <AlertDialog open={open}>
-      <AlertDialogContent className="max-w-md border-border bg-card">
+      <AlertDialogContent className="max-w-md rounded-3xl border-border/50 bg-card/95 backdrop-blur-2xl shadow-2xl">
         <AlertDialogHeader className="items-center text-center">
-          <div className={`mx-auto mb-3 rounded-full p-4 ${isDraw ? "bg-muted" : isWinner ? "bg-primary/20" : "bg-destructive/20"}`}>
+          <div className={`mx-auto mb-3 rounded-2xl p-4 ${isDraw ? "bg-muted" : isWinner ? "bg-primary/15" : "bg-destructive/15"}`}>
             <Crown className={`h-10 w-10 ${isDraw ? "text-muted-foreground" : isWinner ? "text-primary" : "text-destructive"}`} />
           </div>
           <AlertDialogTitle className="text-2xl font-extrabold tracking-tight">
@@ -69,7 +63,7 @@ export default function GameOverModal({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <div className="my-4 space-y-2 rounded-lg border border-border bg-secondary/30 p-4">
+        <div className="my-4 space-y-2 rounded-2xl border border-border/50 bg-secondary/20 p-4">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">{whiteUsername} (White)</span>
             <span className="text-sm font-bold tabular-nums">{whiteElo} Elo</span>
@@ -81,10 +75,10 @@ export default function GameOverModal({
         </div>
 
         <AlertDialogFooter className="flex-col gap-2 sm:flex-col">
-          <Button onClick={onRematch} className="w-full font-semibold">
+          <Button onClick={onRematch} className="w-full font-semibold rounded-xl">
             <RotateCcw className="h-4 w-4 mr-2" /> Request Rematch
           </Button>
-          <Button variant="outline" onClick={onDashboard} className="w-full">
+          <Button variant="outline" onClick={onDashboard} className="w-full rounded-xl">
             <Home className="h-4 w-4 mr-2" /> Return to Dashboard
           </Button>
         </AlertDialogFooter>
