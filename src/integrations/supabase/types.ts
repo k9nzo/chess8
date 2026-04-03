@@ -111,6 +111,7 @@ export type Database = {
           black_time_remaining: number | null
           created_at: string
           current_turn: string | null
+          draw_offer_from: string | null
           fen: string | null
           id: string
           pgn: string | null
@@ -127,6 +128,7 @@ export type Database = {
           black_time_remaining?: number | null
           created_at?: string
           current_turn?: string | null
+          draw_offer_from?: string | null
           fen?: string | null
           id?: string
           pgn?: string | null
@@ -143,6 +145,7 @@ export type Database = {
           black_time_remaining?: number | null
           created_at?: string
           current_turn?: string | null
+          draw_offer_from?: string | null
           fen?: string | null
           id?: string
           pgn?: string | null
