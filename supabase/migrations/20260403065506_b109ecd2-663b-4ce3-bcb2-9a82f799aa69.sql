@@ -1,0 +1,1 @@
+ALTER TABLE public.matches ADD COLUMN draw_offer_from uuid DEFAULT NULL;

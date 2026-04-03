@@ -116,9 +116,14 @@ export default function Dashboard() {
       }
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
-    } finally {
-      setFinding(false);
     }
+  };
+
+  const cancelSearch = async () => {
+    if (!user) return;
+    await supabase.from("match_queue").delete().eq("user_id", user.id);
+    setFinding(false);
+    toast({ title: "Search cancelled" });
   };
 
   const handleSignOut = async () => {
@@ -193,15 +198,35 @@ export default function Dashboard() {
               {rated ? "Elo will be updated" : "Elo won't change"}
             </span>
           </div>
-          <Button
-            size="lg"
-            className="w-full font-semibold text-lg py-6 active:scale-[0.98] transition-transform rounded-2xl shadow-lg shadow-primary/20"
-            onClick={findMatch}
-            disabled={finding}
-          >
-            <Swords className="h-5 w-5 mr-2" />
-            {finding ? "Searching…" : "Find Match"}
-          </Button>
+          {!finding ? (
+            <Button
+              size="lg"
+              className="w-full font-semibold text-lg py-6 active:scale-[0.98] transition-transform rounded-2xl shadow-lg shadow-primary/20"
+              onClick={findMatch}
+            >
+              <Swords className="h-5 w-5 mr-2" />
+              Find Match
+            </Button>
+          ) : (
+            <div className="flex gap-2">
+              <Button
+                size="lg"
+                className="flex-1 font-semibold text-lg py-6 rounded-2xl shadow-lg shadow-primary/20"
+                disabled
+              >
+                <Swords className="h-5 w-5 mr-2 animate-spin" />
+                Searching…
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="font-semibold text-lg py-6 rounded-2xl"
+                onClick={cancelSearch}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

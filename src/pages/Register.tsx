@@ -53,47 +53,52 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center px-6">
-      <div className="w-full max-w-sm animate-reveal-up">
-        <Link to="/" className="flex items-center justify-center gap-2 mb-8">
+    <div className="min-h-screen bg-background flex flex-col px-6">
+      {/* Top-left branding */}
+      <div className="pt-5 pl-1">
+        <Link to="/" className="flex items-center gap-2 w-fit hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
           <span className="text-lg font-bold">chess8</span>
         </Link>
+      </div>
 
-        <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-xl p-6 shadow-lg">
-          <h2 className="text-xl font-semibold mb-6 text-center">Create your account</h2>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <Label htmlFor="username">Username</Label>
-              <Input
-                id="username"
-                value={username}
-                onChange={e => { setUsername(e.target.value); setUsernameError(""); }}
-                onBlur={() => username && checkUsername(username)}
-                required
-                minLength={3}
-                className="mt-1.5"
-              />
-              {usernameError && <p className="text-xs text-destructive mt-1">{usernameError}</p>}
-            </div>
-            <div>
-              <Label htmlFor="email">Email</Label>
-              <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} required className="mt-1.5" />
-            </div>
-            <div>
-              <Label htmlFor="password">Password</Label>
-              <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} className="mt-1.5" />
-            </div>
-            <Button type="submit" className="w-full font-semibold" disabled={loading}>
-              {loading ? "Creating…" : "Create Account"}
-            </Button>
-          </form>
+      <div className="flex-1 flex items-center justify-center">
+        <div className="w-full max-w-sm animate-reveal-up">
+          <div className="rounded-2xl border border-border/50 bg-card/80 backdrop-blur-xl p-6 shadow-lg">
+            <h2 className="text-xl font-semibold mb-6 text-center">Create your account</h2>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <Label htmlFor="username">Username</Label>
+                <Input
+                  id="username"
+                  value={username}
+                  onChange={e => { setUsername(e.target.value); setUsernameError(""); }}
+                  onBlur={() => username && checkUsername(username)}
+                  required
+                  minLength={3}
+                  className="mt-1.5 rounded-xl"
+                />
+                {usernameError && <p className="text-xs text-destructive mt-1">{usernameError}</p>}
+              </div>
+              <div>
+                <Label htmlFor="email">Email</Label>
+                <Input id="email" type="email" value={email} onChange={e => setEmail(e.target.value)} required className="mt-1.5 rounded-xl" />
+              </div>
+              <div>
+                <Label htmlFor="password">Password</Label>
+                <Input id="password" type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} className="mt-1.5 rounded-xl" />
+              </div>
+              <Button type="submit" className="w-full font-semibold rounded-xl" disabled={loading}>
+                {loading ? "Creating…" : "Create Account"}
+              </Button>
+            </form>
+          </div>
+
+          <p className="text-center text-sm text-muted-foreground mt-4">
+            Already have an account?{" "}
+            <Link to="/login" className="text-primary hover:underline">Sign In</Link>
+          </p>
         </div>
-
-        <p className="text-center text-sm text-muted-foreground mt-4">
-          Already have an account?{" "}
-          <Link to="/login" className="text-primary hover:underline">Sign In</Link>
-        </p>
       </div>
     </div>
   );
