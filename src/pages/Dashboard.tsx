@@ -116,9 +116,14 @@ export default function Dashboard() {
       }
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
-    } finally {
-      setFinding(false);
     }
+  };
+
+  const cancelSearch = async () => {
+    if (!user) return;
+    await supabase.from("match_queue").delete().eq("user_id", user.id);
+    setFinding(false);
+    toast({ title: "Search cancelled" });
   };
 
   const handleSignOut = async () => {
