@@ -36,6 +36,7 @@ export default function GameRoom() {
   const [blackTime, setBlackTime] = useState(600);
   const [showGameOver, setShowGameOver] = useState(false);
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
+  const [legalMoveSquares, setLegalMoveSquares] = useState<Square[]>([]);
   const [highlightSquares, setHighlightSquares] = useState<Record<string, React.CSSProperties>>({});
   const [preMove, setPreMove] = useState<{ from: Square; to: Square } | null>(null);
   const [boardWidth, setBoardWidth] = useState(560);
@@ -62,10 +63,13 @@ export default function GameRoom() {
     return () => window.removeEventListener("resize", updateWidth);
   }, []);
 
-  // Lock viewport on mobile during gameplay – scroll board into view after each move
+  // Lock viewport on mobile – prevent scroll jumps
   useEffect(() => {
     if (match?.status === "active" && boardRef.current) {
-      boardRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Use requestAnimationFrame to avoid layout thrash
+      requestAnimationFrame(() => {
+        boardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
     }
   }, [game.fen(), match?.status]);
 
@@ -104,6 +108,20 @@ export default function GameRoom() {
         g.load(m.fen);
         setGame(g);
       }
+      if (m.pgn) {
+        try {
+          const g = new Chess();
+          g.loadPgn(m.pgn);
+          setGame(g);
+        } catch {
+          // fallback to fen if pgn load fails
+          if (m.fen) {
+            const g = new Chess();
+            g.load(m.fen);
+            setGame(g);
+          }
+        }
+      }
       setWhiteTime(m.white_time_remaining ?? 600);
       setBlackTime(m.black_time_remaining ?? 600);
       if (m.status === "completed") setShowGameOver(true);
@@ -131,7 +149,19 @@ export default function GameRoom() {
           if (lastMoveTimestampRef.current && updated.updated_at <= lastMoveTimestampRef.current) return;
           lastMoveTimestampRef.current = updated.updated_at;
           setMatch(updated);
-          if (updated.fen) {
+          if (updated.pgn) {
+            try {
+              const g = new Chess();
+              g.loadPgn(updated.pgn);
+              setGame(g);
+            } catch {
+              if (updated.fen) {
+                const g = new Chess();
+                g.load(updated.fen);
+                setGame(g);
+              }
+            }
+          } else if (updated.fen) {
             const g = new Chess();
             g.load(updated.fen);
             setGame(g);
@@ -264,16 +294,22 @@ export default function GameRoom() {
       // If not my turn, queue as pre-move
       if (!isMyTurn) {
         setPreMove({ from: sourceSquare as Square, to: targetSquare as Square });
+        setSelectedSquare(null);
+        setLegalMoveSquares([]);
         setHighlightSquares({
           [sourceSquare]: { backgroundColor: "hsla(200, 80%, 50%, 0.4)" },
           [targetSquare]: { backgroundColor: "hsla(200, 80%, 50%, 0.4)" },
         });
-        setSelectedSquare(null);
         toast({ title: "Pre-move queued", description: `${sourceSquare} → ${targetSquare}` });
         return true;
       }
 
       const gameCopy = new Chess(game.fen());
+      // Load full PGN to preserve move history
+      try {
+        gameCopy.loadPgn(game.pgn());
+      } catch {}
+
       const isPromotion = piece.type === "p" &&
         ((piece.color === "w" && targetSquare[1] === "8") || (piece.color === "b" && targetSquare[1] === "1"));
 
@@ -281,6 +317,7 @@ export default function GameRoom() {
       if (!move) return false;
       setGame(gameCopy);
       setSelectedSquare(null);
+      setLegalMoveSquares([]);
       setHighlightSquares({});
 
       let status = "active";
@@ -297,7 +334,7 @@ export default function GameRoom() {
         fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
         status, result, winner_id: winnerId,
         white_time_remaining: whiteTime, black_time_remaining: blackTime,
-        draw_offer_from: null, // clear any draw offer on move
+        draw_offer_from: null,
       } as any).eq("id", match.id).then(({ error }) => {
         if (error) console.error("Failed to sync move:", error);
       });
@@ -311,35 +348,79 @@ export default function GameRoom() {
   const onDrop = useCallback(
     (sourceSquare: string, targetSquare: string) => {
       setSelectedSquare(null);
+      setLegalMoveSquares([]);
       return executeMove(sourceSquare, targetSquare);
     },
     [executeMove]
   );
 
+  // Tap-to-move: tap a piece to select, tap destination to move
   const onSquareClick = useCallback(
     (square: Square) => {
       const piece = game.get(square);
+      const isMyPiece = piece && (
+        (playerColor === "white" && piece.color === "w") ||
+        (playerColor === "black" && piece.color === "b")
+      );
 
+      // If we already selected a square, try to move there
       if (selectedSquare) {
+        // If clicking the same square, deselect
+        if (square === selectedSquare) {
+          setSelectedSquare(null);
+          setLegalMoveSquares([]);
+          setHighlightSquares({});
+          return;
+        }
+        // If clicking another own piece, re-select it
+        if (isMyPiece) {
+          setSelectedSquare(square);
+          const moves = game.moves({ square, verbose: true });
+          setLegalMoveSquares(moves.map(m => m.to as Square));
+          const highlights: Record<string, React.CSSProperties> = {
+            [square]: { backgroundColor: "hsla(145, 63%, 42%, 0.45)" },
+          };
+          moves.forEach(m => {
+            highlights[m.to] = {
+              background: game.get(m.to as Square)
+                ? "radial-gradient(circle, hsla(0, 72%, 51%, 0.45) 65%, transparent 65%)"
+                : "radial-gradient(circle, hsla(145, 63%, 42%, 0.35) 25%, transparent 25%)",
+              borderRadius: "50%",
+            };
+          });
+          setHighlightSquares(highlights);
+          return;
+        }
+        // Try executing the move
         const moved = executeMove(selectedSquare, square);
-        if (moved) return;
+        if (!moved) {
+          setSelectedSquare(null);
+          setLegalMoveSquares([]);
+          setHighlightSquares({});
+        }
+        return;
       }
 
-      if (piece && ((playerColor === "white" && piece.color === "w") || (playerColor === "black" && piece.color === "b"))) {
+      // No square selected yet – select own piece
+      if (isMyPiece) {
         setSelectedSquare(square);
         const moves = game.moves({ square, verbose: true });
+        setLegalMoveSquares(moves.map(m => m.to as Square));
         const highlights: Record<string, React.CSSProperties> = {
-          [square]: { backgroundColor: "hsla(var(--primary), 0.4)", borderRadius: "50%" },
+          [square]: { backgroundColor: "hsla(145, 63%, 42%, 0.45)" },
         };
         moves.forEach(m => {
           highlights[m.to] = {
-            background: "radial-gradient(circle, hsla(var(--primary), 0.3) 25%, transparent 25%)",
+            background: game.get(m.to as Square)
+              ? "radial-gradient(circle, hsla(0, 72%, 51%, 0.45) 65%, transparent 65%)"
+              : "radial-gradient(circle, hsla(145, 63%, 42%, 0.35) 25%, transparent 25%)",
             borderRadius: "50%",
           };
         });
         setHighlightSquares(highlights);
       } else {
         setSelectedSquare(null);
+        setLegalMoveSquares([]);
         setHighlightSquares({});
       }
     },
@@ -364,7 +445,6 @@ export default function GameRoom() {
     }).eq("id", match.id);
   };
 
-  // Bilateral draw: send offer
   const handleOfferDraw = async () => {
     if (!match || !user) return;
     await supabase.from("matches").update({
@@ -373,7 +453,6 @@ export default function GameRoom() {
     toast({ title: "Draw offered", description: "Waiting for opponent to respond." });
   };
 
-  // Accept draw
   const handleAcceptDraw = async () => {
     if (!match) return;
     await supabase.from("matches").update({
@@ -382,7 +461,6 @@ export default function GameRoom() {
     } as any).eq("id", match.id);
   };
 
-  // Decline draw
   const handleDeclineDraw = async () => {
     if (!match) return;
     await supabase.from("matches").update({
@@ -424,9 +502,9 @@ export default function GameRoom() {
     if (newMatch) navigate(`/game/${newMatch.id}`);
   };
 
+  // Use game.history() which works correctly when PGN is loaded
   const moveHistory = game.history();
 
-  // Show draw offer banner if opponent offered
   const drawOfferFromOpponent = match?.draw_offer_from && match.draw_offer_from !== user?.id;
 
   if (!match || !whiteProfile || !blackProfile) {
@@ -477,12 +555,11 @@ export default function GameRoom() {
               <PlayerInfo username={topPlayer.username} elo={topPlayer.elo_rating} timeRemaining={topTime} isActive={isTopActive && match.status === "active"} color={topColor as "white" | "black"} />
               <CapturedPieces game={game} color={topColor === "white" ? "black" : "white"} />
 
-              {/* Draw offer banner */}
               {drawOfferFromOpponent && match.status === "active" && (
                 <DrawOfferBanner onAccept={handleAcceptDraw} onDecline={handleDeclineDraw} />
               )}
 
-              <div ref={boardRef} className="rounded-2xl overflow-hidden shadow-2xl shadow-black/20 ring-1 ring-border/30 touch-manipulation">
+              <div ref={boardRef} className="rounded-2xl overflow-hidden shadow-2xl shadow-black/30 ring-1 ring-border/30 touch-manipulation select-none">
                 <Chessboard
                   position={game.fen()}
                   onPieceDrop={onDrop}
@@ -492,8 +569,9 @@ export default function GameRoom() {
                   boardWidth={boardWidth}
                   customBoardStyle={{ borderRadius: "1rem" }}
                   customDarkSquareStyle={{ backgroundColor: "hsl(145, 25%, 32%)" }}
-                  customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 72%)" }}
+                  customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 82%)" }}
                   customSquareStyles={mergedHighlights}
+                  customDropSquareStyle={{ boxShadow: "inset 0 0 1px 6px hsla(145, 63%, 42%, 0.5)" }}
                   animationDuration={200}
                 />
               </div>
@@ -508,7 +586,7 @@ export default function GameRoom() {
                     onOfferDraw={handleOfferDraw}
                     onAddTime={handleAddTime}
                     hasPreMove={!!preMove}
-                    onCancelPreMove={() => { setPreMove(null); setHighlightSquares({}); }}
+                    onCancelPreMove={() => { setPreMove(null); setLegalMoveSquares([]); setHighlightSquares({}); }}
                     disabled={match.status !== "active"}
                   />
                 </div>
