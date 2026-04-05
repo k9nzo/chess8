@@ -378,13 +378,13 @@ export default function GameRoom() {
           const moves = game.moves({ square, verbose: true });
           setLegalMoveSquares(moves.map(m => m.to as Square));
           const highlights: Record<string, React.CSSProperties> = {
-            [square]: { backgroundColor: "hsla(145, 63%, 42%, 0.45)" },
+          [square]: { backgroundColor: "hsla(217, 91%, 60%, 0.45)" },
           };
           moves.forEach(m => {
             highlights[m.to] = {
               background: game.get(m.to as Square)
                 ? "radial-gradient(circle, hsla(0, 72%, 51%, 0.45) 65%, transparent 65%)"
-                : "radial-gradient(circle, hsla(145, 63%, 42%, 0.35) 25%, transparent 25%)",
+                : "radial-gradient(circle, hsla(217, 91%, 60%, 0.35) 25%, transparent 25%)",
               borderRadius: "50%",
             };
           });
@@ -407,13 +407,13 @@ export default function GameRoom() {
         const moves = game.moves({ square, verbose: true });
         setLegalMoveSquares(moves.map(m => m.to as Square));
         const highlights: Record<string, React.CSSProperties> = {
-          [square]: { backgroundColor: "hsla(145, 63%, 42%, 0.45)" },
+          [square]: { backgroundColor: "hsla(217, 91%, 60%, 0.45)" },
         };
         moves.forEach(m => {
           highlights[m.to] = {
             background: game.get(m.to as Square)
               ? "radial-gradient(circle, hsla(0, 72%, 51%, 0.45) 65%, transparent 65%)"
-              : "radial-gradient(circle, hsla(145, 63%, 42%, 0.35) 25%, transparent 25%)",
+              : "radial-gradient(circle, hsla(217, 91%, 60%, 0.35) 25%, transparent 25%)",
             borderRadius: "50%",
           };
         });
@@ -568,10 +568,11 @@ export default function GameRoom() {
                   boardOrientation={playerColor}
                   boardWidth={boardWidth}
                   customBoardStyle={{ borderRadius: "1rem" }}
-                  customDarkSquareStyle={{ backgroundColor: "hsl(145, 25%, 32%)" }}
-                  customLightSquareStyle={{ backgroundColor: "hsl(35, 30%, 82%)" }}
+                  customDarkSquareStyle={{ backgroundColor: "hsl(var(--board-dark))" }}
+                  customLightSquareStyle={{ backgroundColor: "hsl(var(--board-light))" }}
                   customSquareStyles={mergedHighlights}
-                  customDropSquareStyle={{ boxShadow: "inset 0 0 1px 6px hsla(145, 63%, 42%, 0.5)" }}
+                  customDropSquareStyle={{ boxShadow: "inset 0 0 1px 6px hsla(217, 91%, 60%, 0.5)" }}
+                  snapToCursor={true}
                   animationDuration={200}
                 />
               </div>
