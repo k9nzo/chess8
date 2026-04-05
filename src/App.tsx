@@ -13,6 +13,7 @@ import ResetPassword from "./pages/ResetPassword";
 import Dashboard from "./pages/Dashboard";
 import GameRoom from "./pages/GameRoom";
 import Tournaments from "./pages/Tournaments";
+import TournamentBracket from "./pages/TournamentBracket";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -34,6 +35,7 @@ const App = () => (
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/game/:id" element={<GameRoom />} />
               <Route path="/tournaments" element={<Tournaments />} />
+              <Route path="/tournament/:id" element={<TournamentBracket />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </AuthProvider>
