@@ -216,6 +216,7 @@ export type Database = {
       }
       tournament_matches: {
         Row: {
+          bracket_position: number | null
           created_at: string
           id: string
           match_id: string | null
@@ -227,6 +228,7 @@ export type Database = {
           winner_id: string | null
         }
         Insert: {
+          bracket_position?: number | null
           created_at?: string
           id?: string
           match_id?: string | null
@@ -238,6 +240,7 @@ export type Database = {
           winner_id?: string | null
         }
         Update: {
+          bracket_position?: number | null
           created_at?: string
           id?: string
           match_id?: string | null
@@ -268,19 +271,25 @@ export type Database = {
       tournament_registrations: {
         Row: {
           created_at: string
+          eliminated: boolean | null
           id: string
+          seed: number | null
           tournament_id: string
           user_id: string
         }
         Insert: {
           created_at?: string
+          eliminated?: boolean | null
           id?: string
+          seed?: number | null
           tournament_id: string
           user_id: string
         }
         Update: {
           created_at?: string
+          eliminated?: boolean | null
           id?: string
+          seed?: number | null
           tournament_id?: string
           user_id?: string
         }
@@ -296,31 +305,37 @@ export type Database = {
       }
       tournaments: {
         Row: {
+          bracket_size: number | null
           created_at: string
           description: string | null
           host_id: string | null
           id: string
           join_code: string | null
+          max_players: number | null
           name: string
           starts_at: string | null
           status: string
         }
         Insert: {
+          bracket_size?: number | null
           created_at?: string
           description?: string | null
           host_id?: string | null
           id?: string
           join_code?: string | null
+          max_players?: number | null
           name?: string
           starts_at?: string | null
           status?: string
         }
         Update: {
+          bracket_size?: number | null
           created_at?: string
           description?: string | null
           host_id?: string | null
           id?: string
           join_code?: string | null
+          max_players?: number | null
           name?: string
           starts_at?: string | null
           status?: string
