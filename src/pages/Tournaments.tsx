@@ -248,6 +248,10 @@ export default function Tournaments() {
                       <div>
                         <h2 className="text-xl font-bold">{t.name}</h2>
                         {t.description && <p className="text-sm text-muted-foreground mt-1">{t.description}</p>}
+                        <p className="text-xs text-muted-foreground mt-1">Created by: <span className="font-semibold text-foreground">{(() => {
+                          const hostReg = registrations.find(r => r.user_id === t.host_id);
+                          return hostReg?.username ?? "Host";
+                        })()}</span></p>
                         {t.join_code && (
                           <button onClick={() => copyCode(t.join_code!)} className="flex items-center gap-1 mt-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
                             <Copy className="h-3 w-3" /> Code: <span className="font-mono font-bold">{t.join_code}</span>
@@ -255,6 +259,11 @@ export default function Tournaments() {
                         )}
                       </div>
                       <div className="flex gap-2">
+                        {t.status === "active" && (
+                          <Button size="sm" variant="outline" onClick={() => navigate(`/tournament/${t.id}`)} className="rounded-xl">
+                            <Trophy className="h-4 w-4 mr-1" /> View Bracket
+                          </Button>
+                        )}
                         {user && !isHost && (
                           isRegistered ? (
                             <Button variant="outline" size="sm" onClick={() => unregister(t.id)} className="rounded-xl">
@@ -267,6 +276,11 @@ export default function Tournaments() {
                           )
                         )}
                         {isHost && <span className="text-xs bg-primary/20 text-primary px-2.5 py-1 rounded-full font-semibold">Host</span>}
+                        {isHost && t.status === "lobby" && tRegs.length >= 2 && (
+                          <Button size="sm" onClick={() => navigate(`/tournament/${t.id}`)} className="rounded-xl">
+                            <Swords className="h-4 w-4 mr-1" /> Start
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
