@@ -185,7 +185,6 @@ export type Database = {
         Row: {
           created_at: string
           elo_rating: number
-          email: string | null
           games_played: number
           id: string
           updated_at: string
@@ -195,7 +194,6 @@ export type Database = {
         Insert: {
           created_at?: string
           elo_rating?: number
-          email?: string | null
           games_played?: number
           id?: string
           updated_at?: string
@@ -205,7 +203,6 @@ export type Database = {
         Update: {
           created_at?: string
           elo_rating?: number
-          email?: string | null
           games_played?: number
           id?: string
           updated_at?: string
@@ -347,7 +344,20 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      end_match: {
+        Args: {
+          p_black_time?: number
+          p_match_id: string
+          p_result?: string
+          p_white_time?: number
+          p_winner_id?: string
+        }
+        Returns: undefined
+      }
+      get_email_by_username: {
+        Args: { lookup_username: string }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never

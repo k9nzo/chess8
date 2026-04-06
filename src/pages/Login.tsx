@@ -22,13 +22,11 @@ export default function Login() {
     try {
       let email = identifier;
       if (!identifier.includes("@")) {
-        const { data: profile } = await supabase
-          .from("profiles")
-          .select("email")
-          .eq("username", identifier)
-          .single();
-        if (!profile?.email) throw new Error("Username not found");
-        email = profile.email;
+        const { data, error } = await supabase.rpc("get_email_by_username", {
+          lookup_username: identifier,
+        });
+        if (error || !data) throw new Error("Username not found");
+        email = data as string;
       }
       await signIn(email, password);
       navigate("/dashboard");
