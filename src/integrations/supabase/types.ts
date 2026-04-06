@@ -218,7 +218,9 @@ export type Database = {
           id: string
           match_id: string | null
           player1_id: string
+          player1_ready: boolean
           player2_id: string
+          player2_ready: boolean
           round: number
           status: string
           tournament_id: string
@@ -230,7 +232,9 @@ export type Database = {
           id?: string
           match_id?: string | null
           player1_id: string
+          player1_ready?: boolean
           player2_id: string
+          player2_ready?: boolean
           round?: number
           status?: string
           tournament_id: string
@@ -242,7 +246,9 @@ export type Database = {
           id?: string
           match_id?: string | null
           player1_id?: string
+          player1_ready?: boolean
           player2_id?: string
+          player2_ready?: boolean
           round?: number
           status?: string
           tournament_id?: string
