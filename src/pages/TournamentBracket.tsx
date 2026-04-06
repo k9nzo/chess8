@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { Crown, Eye, Swords, Trophy, XCircle } from "lucide-react";
+import { Crown, Eye, Swords, Trophy, XCircle, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
@@ -22,6 +22,7 @@ interface Registration {
   eliminated: boolean;
   username?: string;
   elo_rating?: number;
+  created_at?: string;
 }
 
 interface BracketMatch {
@@ -36,6 +37,8 @@ interface BracketMatch {
   match_id: string | null;
   player1_username?: string;
   player2_username?: string;
+  player1_ready?: boolean;
+  player2_ready?: boolean;
 }
 
 export default function TournamentBracket() {
@@ -58,7 +61,6 @@ export default function TournamentBracket() {
     if (!t) { navigate("/tournaments"); return; }
     setTournament(t as Tournament);
 
-    // Fetch host username
     if (t.host_id) {
       const { data: hp } = await supabase.from("profiles").select("username").eq("user_id", t.host_id).single();
       if (hp) setHostUsername(hp.username);
@@ -94,7 +96,6 @@ export default function TournamentBracket() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  // Realtime updates for tournament matches
   useEffect(() => {
     if (!id) return;
     const channel = supabase
@@ -105,9 +106,15 @@ export default function TournamentBracket() {
     return () => { supabase.removeChannel(channel); };
   }, [id, fetchData]);
 
+  // === Advanced Seeding with Bye Logic ===
   const startTournament = async () => {
     if (!tournament || !isHost) return;
-    const players = [...registrations].sort((a, b) => (b.elo_rating ?? 1000) - (a.elo_rating ?? 1000));
+    // Sort by elo DESC, then by registration time ASC (tiebreaker)
+    const players = [...registrations].sort((a, b) => {
+      const eloDiff = (b.elo_rating ?? 1000) - (a.elo_rating ?? 1000);
+      if (eloDiff !== 0) return eloDiff;
+      return new Date(a.created_at ?? 0).getTime() - new Date(b.created_at ?? 0).getTime();
+    });
     if (players.length < 2) { toast({ title: "Need at least 2 players" }); return; }
 
     // Determine bracket size (next power of 2)
@@ -119,22 +126,27 @@ export default function TournamentBracket() {
       await supabase.from("tournament_registrations").update({ seed: i + 1 } as any).eq("id", players[i].id);
     }
 
-    // Create round 1 matches
+    // Number of byes = bracket_size - player_count
+    const numByes = size - players.length;
+
+    // Create round 1 matches using standard seeding (1 vs size, 2 vs size-1, etc.)
+    // Byes are assigned to the top seeds (highest Elo)
     const round1Matches: { p1: string; p2: string | null; pos: number }[] = [];
     for (let i = 0; i < size / 2; i++) {
-      const p1 = players[i] ?? null;
-      const p2 = players[size - 1 - i] ?? null;
+      const seed1 = i; // 0-indexed
+      const seed2 = size - 1 - i;
+      const p1 = players[seed1] ?? null;
+      const p2 = players[seed2] ?? null;
       if (p1 && p2) {
         round1Matches.push({ p1: p1.user_id, p2: p2.user_id, pos: i });
       } else if (p1) {
-        // Bye - p1 advances automatically
-        round1Matches.push({ p1: p1.user_id, p2: null!, pos: i });
+        // Bye - top seed advances
+        round1Matches.push({ p1: p1.user_id, p2: null, pos: i });
       }
     }
 
     for (const m of round1Matches) {
       if (!m.p2) {
-        // Auto-advance (bye)
         await supabase.from("tournament_matches").insert({
           tournament_id: tournament.id, round: 1, bracket_position: m.pos,
           player1_id: m.p1, player2_id: m.p1, winner_id: m.p1, status: "completed",
@@ -152,28 +164,42 @@ export default function TournamentBracket() {
     fetchData();
   };
 
-  const handlePlayMatch = async (bracketMatch: BracketMatch) => {
+  // === Dual Opt-In Ready ===
+  const handleReady = async (bracketMatch: BracketMatch) => {
     if (!user) return;
-    // Create the actual chess match
-    const colors = Math.random() > 0.5;
-    const { data: match } = await supabase.from("matches").insert({
-      white_player_id: colors ? bracketMatch.player1_id : bracketMatch.player2_id,
-      black_player_id: colors ? bracketMatch.player2_id : bracketMatch.player1_id,
-      status: "active",
-      fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-      rated: false,
-    }).select().single();
+    const isP1 = user.id === bracketMatch.player1_id;
+    const isP2 = user.id === bracketMatch.player2_id;
+    if (!isP1 && !isP2) return;
 
-    if (match) {
-      await supabase.from("tournament_matches").update({ match_id: match.id, status: "active" } as any).eq("id", bracketMatch.id);
-      navigate(`/game/${match.id}`);
+    const updateField = isP1 ? { player1_ready: true } : { player2_ready: true };
+    await supabase.from("tournament_matches").update(updateField as any).eq("id", bracketMatch.id);
+
+    // Check if both are now ready
+    const otherReady = isP1 ? bracketMatch.player2_ready : bracketMatch.player1_ready;
+    if (otherReady) {
+      // Both ready - create the chess match
+      const colors = Math.random() > 0.5;
+      const { data: match } = await supabase.from("matches").insert({
+        white_player_id: colors ? bracketMatch.player1_id : bracketMatch.player2_id,
+        black_player_id: colors ? bracketMatch.player2_id : bracketMatch.player1_id,
+        status: "active",
+        fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        rated: false,
+      }).select().single();
+
+      if (match) {
+        await supabase.from("tournament_matches").update({ match_id: match.id, status: "active" } as any).eq("id", bracketMatch.id);
+        navigate(`/game/${match.id}`);
+      }
+    } else {
+      toast({ title: "You're ready!", description: "Waiting for your opponent..." });
+      fetchData();
     }
   };
 
   const handleCancelResult = async (bracketMatch: BracketMatch) => {
     if (!isHost) return;
-    await supabase.from("tournament_matches").update({ winner_id: null, status: "pending" } as any).eq("id", bracketMatch.id);
-    // Un-eliminate loser
+    await supabase.from("tournament_matches").update({ winner_id: null, status: "pending", player1_ready: false, player2_ready: false } as any).eq("id", bracketMatch.id);
     const loserId = bracketMatch.winner_id === bracketMatch.player1_id ? bracketMatch.player2_id : bracketMatch.player1_id;
     await supabase.from("tournament_registrations").update({ eliminated: false } as any)
       .eq("tournament_id", tournament!.id).eq("user_id", loserId);
@@ -181,9 +207,41 @@ export default function TournamentBracket() {
     fetchData();
   };
 
-  const spectateMatch = (matchId: string) => {
-    navigate(`/game/${matchId}`);
-  };
+  const spectateMatch = (matchId: string) => navigate(`/game/${matchId}`);
+
+  // === Build bracket structure ===
+  const totalRounds = tournament?.bracket_size ? Math.log2(tournament.bracket_size) : 0;
+
+  const bracketData = useMemo(() => {
+    if (!totalRounds) return [];
+
+    const rounds: { round: number; name: string; matches: (BracketMatch | null)[] }[] = [];
+
+    for (let r = 1; r <= totalRounds; r++) {
+      const slotsInRound = Math.pow(2, totalRounds - r);
+      const roundMatches = matches.filter(m => m.round === r).sort((a, b) => (a.bracket_position ?? 0) - (b.bracket_position ?? 0));
+
+      // Fill slots - some may be empty (future matches)
+      const slots: (BracketMatch | null)[] = [];
+      for (let i = 0; i < slotsInRound; i++) {
+        const found = roundMatches.find(m => m.bracket_position === i);
+        slots.push(found ?? null);
+      }
+
+      const remaining = totalRounds - r + 1;
+      let name = `Round ${r}`;
+      if (remaining === 1) name = "Final";
+      else if (remaining === 2) name = "Semi-Final";
+      else if (remaining === 3) name = "Quarter-Final";
+
+      rounds.push({ round: r, name, matches: slots });
+    }
+
+    return rounds;
+  }, [matches, totalRounds]);
+
+  const finalMatch = matches.find(m => m.round === totalRounds && m.winner_id);
+  const champion = finalMatch ? (finalMatch.winner_id === finalMatch.player1_id ? finalMatch.player1_username : finalMatch.player2_username) : null;
 
   if (loading || !tournament) {
     return (
@@ -193,29 +251,9 @@ export default function TournamentBracket() {
     );
   }
 
-  // Group matches by round
-  const rounds = new Map<number, BracketMatch[]>();
-  matches.forEach(m => {
-    if (!rounds.has(m.round)) rounds.set(m.round, []);
-    rounds.get(m.round)!.push(m);
-  });
-  const sortedRounds = [...rounds.entries()].sort((a, b) => a[0] - b[0]);
-  const totalRounds = tournament.bracket_size ? Math.log2(tournament.bracket_size) : sortedRounds.length;
-
-  const getRoundName = (round: number) => {
-    const remaining = totalRounds - round + 1;
-    if (remaining === 1) return "Final";
-    if (remaining === 2) return "Semi-Final";
-    if (remaining === 3) return "Quarter-Final";
-    return `Round ${round}`;
-  };
-
-  // Find the champion
-  const finalMatch = matches.find(m => m.round === totalRounds && m.winner_id);
-  const champion = finalMatch ? (finalMatch.winner_id === finalMatch.player1_id ? finalMatch.player1_username : finalMatch.player2_username) : null;
-
   return (
     <div className="min-h-screen bg-background">
+      {/* Nav */}
       <nav className="border-b border-border/50 px-6 py-4 flex items-center justify-between bg-card/60 backdrop-blur-xl sticky top-0 z-50">
         <Link to="/tournaments" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
@@ -227,8 +265,9 @@ export default function TournamentBracket() {
         </div>
       </nav>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="mb-8 animate-reveal-up">
+      <div className="px-4 sm:px-6 py-8">
+        {/* Header */}
+        <div className="max-w-7xl mx-auto mb-8 animate-reveal-up">
           <div className="flex items-center gap-3 mb-2">
             <Trophy className="h-8 w-8 text-primary" />
             <h1 className="text-3xl font-extrabold tracking-tight">{tournament.name}</h1>
@@ -244,98 +283,82 @@ export default function TournamentBracket() {
           )}
         </div>
 
-        {/* Lobby state - Host can start */}
+        {/* Lobby - start button */}
         {tournament.status === "lobby" && isHost && registrations.length >= 2 && (
-          <div className="mb-8 animate-reveal-up" style={{ animationDelay: "100ms" }}>
+          <div className="max-w-7xl mx-auto mb-8 animate-reveal-up" style={{ animationDelay: "100ms" }}>
             <Button onClick={startTournament} size="lg" className="rounded-2xl font-semibold text-lg px-8 py-6 shadow-lg shadow-primary/20">
               <Swords className="h-5 w-5 mr-2" /> Start Tournament ({registrations.length} players)
             </Button>
           </div>
         )}
 
-        {/* Bracket visualization */}
-        {sortedRounds.length > 0 ? (
+        {/* === HORIZONTAL BRACKET === */}
+        {bracketData.length > 0 ? (
           <div className="overflow-x-auto pb-8">
-            <div className="flex gap-6 min-w-max">
-              {sortedRounds.map(([round, roundMatches]) => (
-                <div key={round} className="flex flex-col gap-4 min-w-[260px] animate-reveal-up" style={{ animationDelay: `${round * 100}ms` }}>
-                  <h3 className="text-sm font-bold text-primary uppercase tracking-wider text-center mb-2">
-                    {getRoundName(round)}
-                  </h3>
-                  <div className="flex flex-col justify-around flex-1 gap-4" style={{ paddingTop: `${(round - 1) * 40}px` }}>
-                    {roundMatches.sort((a, b) => (a.bracket_position ?? 0) - (b.bracket_position ?? 0)).map(m => {
-                      const isMyMatch = user && (m.player1_id === user.id || m.player2_id === user.id);
-                      const canPlay = isMyMatch && m.status === "pending";
-                      const isActive = m.status === "active";
-                      const isCompleted = m.status === "completed";
-                      const isBye = m.player1_id === m.player2_id;
+            <div className="flex items-stretch min-w-max">
+              {bracketData.map((roundData, roundIdx) => {
+                const matchCount = roundData.matches.length;
+                // Calculate vertical spacing so matches align with their "children" from the previous round
+                // Each match card is roughly 140px tall. For round 1, gap is minimal. For later rounds, center between pairs.
+                const cardHeight = 140;
+                const gap = roundIdx === 0 ? 16 : 0;
 
-                      return (
-                        <div
-                          key={m.id}
-                          className={`rounded-2xl border p-4 backdrop-blur-xl shadow-lg transition-all ${
-                            isActive ? "border-primary/60 bg-primary/5 shadow-primary/10 ring-1 ring-primary/30" :
-                            isCompleted ? "border-border/40 bg-card/50" :
-                            "border-border/50 bg-card/70"
-                          }`}
-                        >
-                          {isBye ? (
-                            <div className="text-center text-sm text-muted-foreground py-2">
-                              <span className="font-semibold text-foreground">{m.player1_username}</span> — Bye
+                return (
+                  <div key={roundData.round} className="flex flex-col items-center relative" style={{ animationDelay: `${roundIdx * 100}ms` }}>
+                    {/* Round header */}
+                    <h3 className="text-xs font-bold text-primary uppercase tracking-wider mb-4 whitespace-nowrap">
+                      {roundData.name}
+                    </h3>
+
+                    {/* Matches column */}
+                    <div
+                      className="flex flex-col justify-around flex-1"
+                      style={{ gap: `${gap}px`, minWidth: 240 }}
+                    >
+                      {roundData.matches.map((m, mIdx) => (
+                        <div key={m?.id ?? `empty-${roundIdx}-${mIdx}`} className="flex items-center">
+                          {/* Match card */}
+                          <MatchCard
+                            match={m}
+                            user={user}
+                            isHost={isHost}
+                            onReady={handleReady}
+                            onSpectate={spectateMatch}
+                            onCancelResult={handleCancelResult}
+                          />
+                          {/* Connector lines to next round */}
+                          {roundIdx < bracketData.length - 1 && (
+                            <div className="w-8 flex items-center justify-center">
+                              <div className="w-full h-px bg-border/60" />
                             </div>
-                          ) : (
-                            <>
-                              <div className="space-y-2 mb-3">
-                                <div className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm ${
-                                  m.winner_id === m.player1_id ? "bg-primary/15 font-bold" : "bg-secondary/40"
-                                }`}>
-                                  <span>{m.player1_username}</span>
-                                  {m.winner_id === m.player1_id && <Trophy className="h-3.5 w-3.5 text-primary" />}
-                                </div>
-                                <div className="text-center text-xs text-muted-foreground font-semibold">VS</div>
-                                <div className={`flex items-center justify-between rounded-xl px-3 py-2 text-sm ${
-                                  m.winner_id === m.player2_id ? "bg-primary/15 font-bold" : "bg-secondary/40"
-                                }`}>
-                                  <span>{m.player2_username}</span>
-                                  {m.winner_id === m.player2_id && <Trophy className="h-3.5 w-3.5 text-primary" />}
-                                </div>
-                              </div>
-
-                              <div className="flex gap-2 flex-wrap">
-                                {canPlay && (
-                                  <Button size="sm" className="flex-1 rounded-xl font-semibold" onClick={() => handlePlayMatch(m)}>
-                                    <Swords className="h-3.5 w-3.5 mr-1" /> Play
-                                  </Button>
-                                )}
-                                {isActive && m.match_id && (
-                                  <Button size="sm" variant="outline" className="flex-1 rounded-xl" onClick={() => spectateMatch(m.match_id!)}>
-                                    <Eye className="h-3.5 w-3.5 mr-1" /> {isMyMatch ? "Resume" : "Watch"}
-                                  </Button>
-                                )}
-                                {isCompleted && isHost && (
-                                  <Button size="sm" variant="ghost" className="rounded-xl text-destructive" onClick={() => handleCancelResult(m)}>
-                                    <XCircle className="h-3.5 w-3.5 mr-1" /> Override
-                                  </Button>
-                                )}
-                              </div>
-                            </>
                           )}
                         </div>
-                      );
-                    })}
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Champion trophy */}
+              {champion && (
+                <div className="flex flex-col items-center justify-center ml-4">
+                  <div className="rounded-2xl border-2 border-primary/50 bg-primary/10 backdrop-blur-xl p-6 text-center shadow-lg shadow-primary/20">
+                    <Trophy className="h-10 w-10 text-primary mx-auto mb-2" />
+                    <div className="text-xs uppercase tracking-wider text-primary font-bold mb-1">Champion</div>
+                    <div className="font-extrabold text-lg">{champion}</div>
                   </div>
                 </div>
-              ))}
+              )}
             </div>
           </div>
         ) : tournament.status === "lobby" ? (
-          <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-8 text-center text-muted-foreground shadow-lg">
+          <div className="max-w-7xl mx-auto rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-8 text-center text-muted-foreground shadow-lg">
             Waiting for the host to start the tournament…
           </div>
         ) : null}
 
-        {/* Player list */}
-        <div className="mt-8 rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-6 shadow-lg animate-reveal-up" style={{ animationDelay: "200ms" }}>
+        {/* Participants */}
+        <div className="max-w-7xl mx-auto mt-8 rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-6 shadow-lg animate-reveal-up" style={{ animationDelay: "200ms" }}>
           <h3 className="font-semibold mb-4 text-lg">Participants ({registrations.length})</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
             {registrations.sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99)).map(r => (
@@ -348,6 +371,138 @@ export default function TournamentBracket() {
             ))}
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ========== Match Card Component ==========
+function MatchCard({
+  match,
+  user,
+  isHost,
+  onReady,
+  onSpectate,
+  onCancelResult,
+}: {
+  match: BracketMatch | null;
+  user: any;
+  isHost: boolean;
+  onReady: (m: BracketMatch) => void;
+  onSpectate: (id: string) => void;
+  onCancelResult: (m: BracketMatch) => void;
+}) {
+  if (!match) {
+    return (
+      <div className="w-[220px] rounded-2xl border border-border/30 bg-card/30 backdrop-blur-md p-4 shadow-md">
+        <div className="text-center text-xs text-muted-foreground py-3">TBD</div>
+      </div>
+    );
+  }
+
+  const isBye = match.player1_id === match.player2_id;
+  const isMyMatch = user && (match.player1_id === user.id || match.player2_id === user.id);
+  const isP1 = user?.id === match.player1_id;
+  const isP2 = user?.id === match.player2_id;
+  const isPending = match.status === "pending";
+  const isActive = match.status === "active";
+  const isCompleted = match.status === "completed";
+
+  const myReady = isP1 ? match.player1_ready : match.player2_ready;
+  const canReady = isMyMatch && isPending && !myReady && !isBye;
+
+  return (
+    <div
+      className={`w-[220px] rounded-2xl border p-3 backdrop-blur-xl shadow-lg transition-all duration-300 ${
+        isActive
+          ? "border-primary/60 bg-primary/5 shadow-primary/15 ring-1 ring-primary/30"
+          : isCompleted
+          ? "border-border/40 bg-card/40"
+          : "border-border/50 bg-card/60 hover:bg-card/80"
+      }`}
+    >
+      {isBye ? (
+        <div className="text-center text-sm text-muted-foreground py-2">
+          <span className="font-semibold text-foreground">{match.player1_username}</span>
+          <span className="ml-1 text-xs italic">— Bye</span>
+        </div>
+      ) : (
+        <>
+          {/* Player 1 */}
+          <PlayerSlot
+            name={match.player1_username ?? "TBD"}
+            isWinner={match.winner_id === match.player1_id}
+            isReady={match.player1_ready}
+            isPending={isPending}
+          />
+
+          <div className="text-center text-[10px] text-muted-foreground font-bold my-1 tracking-widest">VS</div>
+
+          {/* Player 2 */}
+          <PlayerSlot
+            name={match.player2_username ?? "TBD"}
+            isWinner={match.winner_id === match.player2_id}
+            isReady={match.player2_ready}
+            isPending={isPending}
+          />
+
+          {/* Action buttons */}
+          <div className="flex gap-1.5 mt-2 flex-wrap">
+            {canReady && (
+              <Button size="sm" className="flex-1 rounded-xl text-xs h-7 font-semibold" onClick={() => onReady(match)}>
+                <CheckCircle2 className="h-3 w-3 mr-1" /> Ready
+              </Button>
+            )}
+            {isMyMatch && isPending && myReady && (
+              <div className="flex-1 text-center text-[10px] text-primary font-semibold animate-pulse py-1">
+                Waiting for opponent…
+              </div>
+            )}
+            {isActive && match.match_id && (
+              <Button size="sm" variant="outline" className="flex-1 rounded-xl text-xs h-7" onClick={() => onSpectate(match.match_id!)}>
+                <Eye className="h-3 w-3 mr-1" /> {isMyMatch ? "Resume" : "Watch"}
+              </Button>
+            )}
+            {isCompleted && isHost && (
+              <Button size="sm" variant="ghost" className="rounded-xl text-xs h-7 text-destructive" onClick={() => onCancelResult(match)}>
+                <XCircle className="h-3 w-3 mr-1" /> Override
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ========== Player Slot ==========
+function PlayerSlot({
+  name,
+  isWinner,
+  isReady,
+  isPending,
+}: {
+  name: string;
+  isWinner: boolean;
+  isReady?: boolean;
+  isPending: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between rounded-xl px-3 py-1.5 text-sm transition-all duration-300 ${
+        isWinner
+          ? "bg-primary/20 font-bold text-foreground ring-1 ring-primary/40"
+          : isPending && isReady
+          ? "bg-primary/10 ring-1 ring-primary/30 shadow-[0_0_12px_hsl(var(--primary)/0.3)]"
+          : "bg-secondary/30"
+      }`}
+    >
+      <span className="truncate text-xs">{name}</span>
+      <div className="flex items-center gap-1 shrink-0 ml-1">
+        {isWinner && <Trophy className="h-3 w-3 text-primary" />}
+        {isPending && isReady && (
+          <CheckCircle2 className="h-3 w-3 text-primary animate-pulse" />
+        )}
       </div>
     </div>
   );
