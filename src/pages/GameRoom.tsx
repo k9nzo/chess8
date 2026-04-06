@@ -276,11 +276,13 @@ export default function GameRoom() {
     if (!match || !user) return;
     if (timerRef.current) clearInterval(timerRef.current);
     const winnerId = winner === "white" ? match.white_player_id : match.black_player_id;
-    await supabase.from("matches").update({
-      status: "completed", result: `${winner}_timeout`, winner_id: winnerId,
-      white_time_remaining: winner === "white" ? whiteTime : 0,
-      black_time_remaining: winner === "black" ? blackTime : 0,
-    }).eq("id", match.id);
+    await supabase.rpc("end_match", {
+      p_match_id: match.id,
+      p_winner_id: winnerId,
+      p_result: `${winner}_timeout`,
+      p_white_time: winner === "white" ? whiteTime : 0,
+      p_black_time: winner === "black" ? blackTime : 0,
+    });
   };
 
   const executeMove = useCallback(
@@ -330,14 +332,31 @@ export default function GameRoom() {
         status = "completed"; result = "draw";
       }
 
-      supabase.from("matches").update({
-        fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
-        status, result, winner_id: winnerId,
-        white_time_remaining: whiteTime, black_time_remaining: blackTime,
-        draw_offer_from: null,
-      } as any).eq("id", match.id).then(({ error }) => {
-        if (error) console.error("Failed to sync move:", error);
-      });
+      if (status === "completed") {
+        supabase.rpc("end_match", {
+          p_match_id: match.id,
+          p_winner_id: winnerId,
+          p_result: result ?? "draw",
+          p_white_time: whiteTime,
+          p_black_time: blackTime,
+        }).then(({ error }) => {
+          if (error) console.error("Failed to end match:", error);
+        });
+        // Also update board state
+        supabase.from("matches").update({
+          fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
+          white_time_remaining: whiteTime, black_time_remaining: blackTime,
+          draw_offer_from: null,
+        } as any).eq("id", match.id).then();
+      } else {
+        supabase.from("matches").update({
+          fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
+          white_time_remaining: whiteTime, black_time_remaining: blackTime,
+          draw_offer_from: null,
+        } as any).eq("id", match.id).then(({ error }) => {
+          if (error) console.error("Failed to sync move:", error);
+        });
+      }
 
       lastMoveTimestampRef.current = new Date().toISOString();
       return true;
@@ -439,10 +458,13 @@ export default function GameRoom() {
   const handleResign = async () => {
     if (!match || !user) return;
     const winnerId = match.white_player_id === user.id ? match.black_player_id : match.white_player_id;
-    await supabase.from("matches").update({
-      status: "completed", result: "resignation", winner_id: winnerId,
-      white_time_remaining: whiteTime, black_time_remaining: blackTime,
-    }).eq("id", match.id);
+    await supabase.rpc("end_match", {
+      p_match_id: match.id,
+      p_winner_id: winnerId,
+      p_result: "resignation",
+      p_white_time: whiteTime,
+      p_black_time: blackTime,
+    });
   };
 
   const handleOfferDraw = async () => {
@@ -455,10 +477,12 @@ export default function GameRoom() {
 
   const handleAcceptDraw = async () => {
     if (!match) return;
-    await supabase.from("matches").update({
-      status: "completed", result: "draw", draw_offer_from: null,
-      white_time_remaining: whiteTime, black_time_remaining: blackTime,
-    } as any).eq("id", match.id);
+    await supabase.rpc("end_match", {
+      p_match_id: match.id,
+      p_result: "draw",
+      p_white_time: whiteTime,
+      p_black_time: blackTime,
+    });
   };
 
   const handleDeclineDraw = async () => {
