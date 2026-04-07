@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { Crown, Eye, Swords, Trophy, XCircle, CheckCircle2 } from "lucide-react";
+import { Crown, Eye, Swords, Trophy, XCircle, CheckCircle2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
@@ -96,6 +96,7 @@ export default function TournamentBracket() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
+  // Realtime
   useEffect(() => {
     if (!id) return;
     const channel = supabase
@@ -106,10 +107,27 @@ export default function TournamentBracket() {
     return () => { supabase.removeChannel(channel); };
   }, [id, fetchData]);
 
-  // === Advanced Seeding with Bye Logic ===
+  // State persistence: reset ready state when navigating away
+  useEffect(() => {
+    if (!user || !id) return;
+    const resetReady = async () => {
+      const pending = matches.filter(
+        m => m.status === "pending" && (
+          (m.player1_id === user.id && m.player1_ready) ||
+          (m.player2_id === user.id && m.player2_ready)
+        )
+      );
+      for (const m of pending) {
+        const field = m.player1_id === user.id ? { player1_ready: false } : { player2_ready: false };
+        await supabase.from("tournament_matches").update(field as any).eq("id", m.id);
+      }
+    };
+    return () => { resetReady(); };
+  }, [user, id, matches]);
+
+  // Seeding with Bye logic
   const startTournament = async () => {
     if (!tournament || !isHost) return;
-    // Sort by elo DESC, then by registration time ASC (tiebreaker)
     const players = [...registrations].sort((a, b) => {
       const eloDiff = (b.elo_rating ?? 1000) - (a.elo_rating ?? 1000);
       if (eloDiff !== 0) return eloDiff;
@@ -117,30 +135,22 @@ export default function TournamentBracket() {
     });
     if (players.length < 2) { toast({ title: "Need at least 2 players" }); return; }
 
-    // Determine bracket size (next power of 2)
     let size = 2;
     while (size < players.length) size *= 2;
 
-    // Seed players
     for (let i = 0; i < players.length; i++) {
       await supabase.from("tournament_registrations").update({ seed: i + 1 } as any).eq("id", players[i].id);
     }
 
-    // Number of byes = bracket_size - player_count
-    const numByes = size - players.length;
-
-    // Create round 1 matches using standard seeding (1 vs size, 2 vs size-1, etc.)
-    // Byes are assigned to the top seeds (highest Elo)
     const round1Matches: { p1: string; p2: string | null; pos: number }[] = [];
     for (let i = 0; i < size / 2; i++) {
-      const seed1 = i; // 0-indexed
+      const seed1 = i;
       const seed2 = size - 1 - i;
       const p1 = players[seed1] ?? null;
       const p2 = players[seed2] ?? null;
       if (p1 && p2) {
         round1Matches.push({ p1: p1.user_id, p2: p2.user_id, pos: i });
       } else if (p1) {
-        // Bye - top seed advances
         round1Matches.push({ p1: p1.user_id, p2: null, pos: i });
       }
     }
@@ -164,7 +174,7 @@ export default function TournamentBracket() {
     fetchData();
   };
 
-  // === Dual Opt-In Ready ===
+  // Dual Opt-In Ready
   const handleReady = async (bracketMatch: BracketMatch) => {
     if (!user) return;
     const isP1 = user.id === bracketMatch.player1_id;
@@ -174,10 +184,8 @@ export default function TournamentBracket() {
     const updateField = isP1 ? { player1_ready: true } : { player2_ready: true };
     await supabase.from("tournament_matches").update(updateField as any).eq("id", bracketMatch.id);
 
-    // Check if both are now ready
     const otherReady = isP1 ? bracketMatch.player2_ready : bracketMatch.player1_ready;
     if (otherReady) {
-      // Both ready - create the chess match
       const colors = Math.random() > 0.5;
       const { data: match } = await supabase.from("matches").insert({
         white_player_id: colors ? bracketMatch.player1_id : bracketMatch.player2_id,
@@ -197,6 +205,16 @@ export default function TournamentBracket() {
     }
   };
 
+  // Cancel Ready
+  const handleCancelReady = async (bracketMatch: BracketMatch) => {
+    if (!user) return;
+    const isP1 = user.id === bracketMatch.player1_id;
+    const field = isP1 ? { player1_ready: false } : { player2_ready: false };
+    await supabase.from("tournament_matches").update(field as any).eq("id", bracketMatch.id);
+    toast({ title: "Ready cancelled" });
+    fetchData();
+  };
+
   const handleCancelResult = async (bracketMatch: BracketMatch) => {
     if (!isHost) return;
     await supabase.from("tournament_matches").update({ winner_id: null, status: "pending", player1_ready: false, player2_ready: false } as any).eq("id", bracketMatch.id);
@@ -209,39 +227,45 @@ export default function TournamentBracket() {
 
   const spectateMatch = (matchId: string) => navigate(`/game/${matchId}`);
 
-  // === Build bracket structure ===
+  // Build bracket structure
   const totalRounds = tournament?.bracket_size ? Math.log2(tournament.bracket_size) : 0;
 
   const bracketData = useMemo(() => {
     if (!totalRounds) return [];
-
     const rounds: { round: number; name: string; matches: (BracketMatch | null)[] }[] = [];
-
     for (let r = 1; r <= totalRounds; r++) {
       const slotsInRound = Math.pow(2, totalRounds - r);
       const roundMatches = matches.filter(m => m.round === r).sort((a, b) => (a.bracket_position ?? 0) - (b.bracket_position ?? 0));
-
-      // Fill slots - some may be empty (future matches)
       const slots: (BracketMatch | null)[] = [];
       for (let i = 0; i < slotsInRound; i++) {
         const found = roundMatches.find(m => m.bracket_position === i);
         slots.push(found ?? null);
       }
-
       const remaining = totalRounds - r + 1;
       let name = `Round ${r}`;
       if (remaining === 1) name = "Final";
       else if (remaining === 2) name = "Semi-Final";
       else if (remaining === 3) name = "Quarter-Final";
-
       rounds.push({ round: r, name, matches: slots });
     }
-
     return rounds;
   }, [matches, totalRounds]);
 
   const finalMatch = matches.find(m => m.round === totalRounds && m.winner_id);
   const champion = finalMatch ? (finalMatch.winner_id === finalMatch.player1_id ? finalMatch.player1_username : finalMatch.player2_username) : null;
+
+  // Find matches where current user has readied up (for Cancel Ready button below bracket)
+  const myReadyMatches = useMemo(() => {
+    if (!user) return [];
+    return matches.filter(m => {
+      if (m.status !== "pending") return false;
+      const isP1 = m.player1_id === user.id;
+      const isP2 = m.player2_id === user.id;
+      if (isP1 && m.player1_ready) return true;
+      if (isP2 && m.player2_ready) return true;
+      return false;
+    });
+  }, [matches, user]);
 
   if (loading || !tournament) {
     return (
@@ -255,7 +279,7 @@ export default function TournamentBracket() {
     <div className="min-h-screen bg-background">
       {/* Nav */}
       <nav className="border-b border-border/50 px-6 py-4 flex items-center justify-between bg-card/60 backdrop-blur-xl sticky top-0 z-50">
-        <Link to="/tournaments" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+        <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
           <span className="text-lg font-bold">chess8</span>
         </Link>
@@ -274,7 +298,6 @@ export default function TournamentBracket() {
           </div>
           <p className="text-sm text-muted-foreground">Created by: <span className="font-semibold text-foreground">{hostUsername}</span></p>
           <p className="text-sm text-muted-foreground">{registrations.length} players • {tournament.status}</p>
-
           {champion && (
             <div className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-primary/15 border border-primary/30 px-5 py-3 animate-pulse-glow">
               <Crown className="h-6 w-6 text-primary" />
@@ -283,7 +306,7 @@ export default function TournamentBracket() {
           )}
         </div>
 
-        {/* Lobby - start button */}
+        {/* Start button */}
         {tournament.status === "lobby" && isHost && registrations.length >= 2 && (
           <div className="max-w-7xl mx-auto mb-8 animate-reveal-up" style={{ animationDelay: "100ms" }}>
             <Button onClick={startTournament} size="lg" className="rounded-2xl font-semibold text-lg px-8 py-6 shadow-lg shadow-primary/20">
@@ -295,29 +318,25 @@ export default function TournamentBracket() {
         {/* === HORIZONTAL BRACKET === */}
         {bracketData.length > 0 ? (
           <div className="overflow-x-auto pb-8">
-            <div className="flex items-stretch min-w-max">
-              {bracketData.map((roundData, roundIdx) => {
-                const matchCount = roundData.matches.length;
-                // Calculate vertical spacing so matches align with their "children" from the previous round
-                // Each match card is roughly 140px tall. For round 1, gap is minimal. For later rounds, center between pairs.
-                const cardHeight = 140;
-                const gap = roundIdx === 0 ? 16 : 0;
+            <div className="inline-flex items-stretch" style={{ minWidth: bracketData.length * 260 + 100 }}>
+              {bracketData.map((roundData, roundIdx) => (
+                <div key={roundData.round} className="flex flex-col relative" style={{ width: 260 }}>
+                  {/* Round header */}
+                  <h3 className="text-xs font-bold text-primary uppercase tracking-wider mb-4 text-center whitespace-nowrap">
+                    {roundData.name}
+                  </h3>
 
-                return (
-                  <div key={roundData.round} className="flex flex-col items-center relative" style={{ animationDelay: `${roundIdx * 100}ms` }}>
-                    {/* Round header */}
-                    <h3 className="text-xs font-bold text-primary uppercase tracking-wider mb-4 whitespace-nowrap">
-                      {roundData.name}
-                    </h3>
+                  {/* Matches with connectors */}
+                  <div className="flex flex-col justify-around flex-1 relative">
+                    {roundData.matches.map((m, mIdx) => (
+                      <div key={m?.id ?? `empty-${roundIdx}-${mIdx}`} className="flex items-center relative">
+                        {/* Incoming connector from previous round */}
+                        {roundIdx > 0 && (
+                          <div className="absolute -left-[30px] top-1/2 w-[30px] h-0.5 bg-primary/40" />
+                        )}
 
-                    {/* Matches column */}
-                    <div
-                      className="flex flex-col justify-around flex-1"
-                      style={{ gap: `${gap}px`, minWidth: 240 }}
-                    >
-                      {roundData.matches.map((m, mIdx) => (
-                        <div key={m?.id ?? `empty-${roundIdx}-${mIdx}`} className="flex items-center">
-                          {/* Match card */}
+                        {/* Match card */}
+                        <div className="flex-1 px-2">
                           <MatchCard
                             match={m}
                             user={user}
@@ -326,22 +345,26 @@ export default function TournamentBracket() {
                             onSpectate={spectateMatch}
                             onCancelResult={handleCancelResult}
                           />
-                          {/* Connector lines to next round */}
-                          {roundIdx < bracketData.length - 1 && (
-                            <div className="w-8 flex items-center justify-center">
-                              <div className="w-full h-px bg-border/60" />
-                            </div>
-                          )}
                         </div>
-                      ))}
-                    </div>
+
+                        {/* Outgoing connector to next round */}
+                        {roundIdx < bracketData.length - 1 && (
+                          <div className="absolute -right-[30px] top-1/2 w-[30px] h-0.5 bg-primary/40" />
+                        )}
+                      </div>
+                    ))}
+
+                    {/* Vertical merge lines between pairs */}
+                    {roundIdx < bracketData.length - 1 && roundData.matches.length > 1 && (
+                      <BracketConnectors matchCount={roundData.matches.length} />
+                    )}
                   </div>
-                );
-              })}
+                </div>
+              ))}
 
               {/* Champion trophy */}
               {champion && (
-                <div className="flex flex-col items-center justify-center ml-4">
+                <div className="flex flex-col items-center justify-center ml-4" style={{ width: 120 }}>
                   <div className="rounded-2xl border-2 border-primary/50 bg-primary/10 backdrop-blur-xl p-6 text-center shadow-lg shadow-primary/20">
                     <Trophy className="h-10 w-10 text-primary mx-auto mb-2" />
                     <div className="text-xs uppercase tracking-wider text-primary font-bold mb-1">Champion</div>
@@ -356,6 +379,23 @@ export default function TournamentBracket() {
             Waiting for the host to start the tournament…
           </div>
         ) : null}
+
+        {/* Cancel Ready button below bracket */}
+        {myReadyMatches.length > 0 && (
+          <div className="max-w-7xl mx-auto mt-4 animate-reveal-up">
+            {myReadyMatches.map(m => (
+              <Button
+                key={m.id}
+                variant="outline"
+                size="sm"
+                className="rounded-xl border-destructive/50 text-destructive gap-1.5 mr-2"
+                onClick={() => handleCancelReady(m)}
+              >
+                <X className="h-3.5 w-3.5" /> Cancel Ready
+              </Button>
+            ))}
+          </div>
+        )}
 
         {/* Participants */}
         <div className="max-w-7xl mx-auto mt-8 rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-6 shadow-lg animate-reveal-up" style={{ animationDelay: "200ms" }}>
@@ -373,6 +413,30 @@ export default function TournamentBracket() {
         </div>
       </div>
     </div>
+  );
+}
+
+// ========== Bracket Connectors (vertical lines between pairs) ==========
+function BracketConnectors({ matchCount }: { matchCount: number }) {
+  // We render absolutely positioned vertical lines on the right side
+  // connecting each pair of matches for merging into the next round
+  const pairs = Math.floor(matchCount / 2);
+  if (pairs === 0) return null;
+
+  return (
+    <svg className="absolute right-0 top-0 w-[30px] h-full pointer-events-none" style={{ right: -30 }}>
+      {Array.from({ length: pairs }).map((_, i) => {
+        const topPct = ((i * 2 + 0.5) / matchCount) * 100;
+        const bottomPct = ((i * 2 + 1.5) / matchCount) * 100;
+        const midPct = (topPct + bottomPct) / 2;
+        return (
+          <g key={i}>
+            <line x1="0" y1={`${topPct}%`} x2="0" y2={`${bottomPct}%`} stroke="hsl(var(--primary))" strokeOpacity="0.4" strokeWidth="2" />
+            <line x1="0" y1={`${midPct}%`} x2="30" y2={`${midPct}%`} stroke="hsl(var(--primary))" strokeOpacity="0.4" strokeWidth="2" />
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
@@ -394,7 +458,7 @@ function MatchCard({
 }) {
   if (!match) {
     return (
-      <div className="w-[220px] rounded-2xl border border-border/30 bg-card/30 backdrop-blur-md p-4 shadow-md">
+      <div className="rounded-2xl border border-border/30 bg-card/30 backdrop-blur-md p-4 shadow-md">
         <div className="text-center text-xs text-muted-foreground py-3">TBD</div>
       </div>
     );
@@ -403,17 +467,15 @@ function MatchCard({
   const isBye = match.player1_id === match.player2_id;
   const isMyMatch = user && (match.player1_id === user.id || match.player2_id === user.id);
   const isP1 = user?.id === match.player1_id;
-  const isP2 = user?.id === match.player2_id;
   const isPending = match.status === "pending";
   const isActive = match.status === "active";
   const isCompleted = match.status === "completed";
-
   const myReady = isP1 ? match.player1_ready : match.player2_ready;
   const canReady = isMyMatch && isPending && !myReady && !isBye;
 
   return (
     <div
-      className={`w-[220px] rounded-2xl border p-3 backdrop-blur-xl shadow-lg transition-all duration-300 ${
+      className={`rounded-2xl border p-3 backdrop-blur-xl shadow-lg transition-all duration-300 ${
         isActive
           ? "border-primary/60 bg-primary/5 shadow-primary/15 ring-1 ring-primary/30"
           : isCompleted
@@ -428,17 +490,13 @@ function MatchCard({
         </div>
       ) : (
         <>
-          {/* Player 1 */}
           <PlayerSlot
             name={match.player1_username ?? "TBD"}
             isWinner={match.winner_id === match.player1_id}
             isReady={match.player1_ready}
             isPending={isPending}
           />
-
           <div className="text-center text-[10px] text-muted-foreground font-bold my-1 tracking-widest">VS</div>
-
-          {/* Player 2 */}
           <PlayerSlot
             name={match.player2_username ?? "TBD"}
             isWinner={match.winner_id === match.player2_id}
@@ -446,7 +504,6 @@ function MatchCard({
             isPending={isPending}
           />
 
-          {/* Action buttons */}
           <div className="flex gap-1.5 mt-2 flex-wrap">
             {canReady && (
               <Button size="sm" className="flex-1 rounded-xl text-xs h-7 font-semibold" onClick={() => onReady(match)}>

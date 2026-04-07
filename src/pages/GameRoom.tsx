@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { Chess, Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
-import { Crown, ArrowLeft } from "lucide-react";
+import { Crown, ArrowLeft, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
@@ -45,12 +45,17 @@ export default function GameRoom() {
   const eloUpdatedRef = useRef(false);
   const timeoutFiredRef = useRef(false);
 
+  // Determine if user is a spectator (not a player in this match)
+  const isSpectator = match ? (user?.id !== match.white_player_id && user?.id !== match.black_player_id) : false;
+
   const playerColor = match
-    ? match.white_player_id === user?.id ? "white" : "black"
+    ? match.white_player_id === user?.id ? "white"
+    : match.black_player_id === user?.id ? "black"
+    : "white" // spectators see from white's perspective
     : "white";
 
   const myTurnChar = playerColor === "white" ? "w" : "b";
-  const isMyTurn = match?.status === "active" && game.turn() === myTurnChar;
+  const isMyTurn = !isSpectator && match?.status === "active" && game.turn() === myTurnChar;
 
   // Responsive board sizing
   useEffect(() => {
@@ -63,10 +68,9 @@ export default function GameRoom() {
     return () => window.removeEventListener("resize", updateWidth);
   }, []);
 
-  // Lock viewport on mobile – prevent scroll jumps
+  // Lock viewport on mobile
   useEffect(() => {
     if (match?.status === "active" && boardRef.current) {
-      // Use requestAnimationFrame to avoid layout thrash
       requestAnimationFrame(() => {
         boardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
@@ -103,24 +107,22 @@ export default function GameRoom() {
       if (!m) return navigate("/dashboard");
       setMatch(m as Match);
       lastMoveTimestampRef.current = m.updated_at;
-      if (m.fen) {
-        const g = new Chess();
-        g.load(m.fen);
-        setGame(g);
-      }
       if (m.pgn) {
         try {
           const g = new Chess();
           g.loadPgn(m.pgn);
           setGame(g);
         } catch {
-          // fallback to fen if pgn load fails
           if (m.fen) {
             const g = new Chess();
             g.load(m.fen);
             setGame(g);
           }
         }
+      } else if (m.fen) {
+        const g = new Chess();
+        g.load(m.fen);
+        setGame(g);
       }
       setWhiteTime(m.white_time_remaining ?? 600);
       setBlackTime(m.black_time_remaining ?? 600);
@@ -191,6 +193,7 @@ export default function GameRoom() {
   useEffect(() => {
     if (!match || match.status !== "completed" || !whiteProfile || !blackProfile || eloUpdatedRef.current) return;
     if (!match.rated) return;
+    if (isSpectator) return;
     const shouldProcess = match.winner_id
       ? match.winner_id === user?.id
       : match.white_player_id === user?.id;
@@ -243,7 +246,7 @@ export default function GameRoom() {
       if (game.turn() === "w") {
         setWhiteTime(prev => {
           if (prev <= 1) {
-            if (!timeoutFiredRef.current) { timeoutFiredRef.current = true; handleTimeout("black"); }
+            if (!timeoutFiredRef.current && !isSpectator) { timeoutFiredRef.current = true; handleTimeout("black"); }
             return 0;
           }
           return prev - 1;
@@ -251,7 +254,7 @@ export default function GameRoom() {
       } else {
         setBlackTime(prev => {
           if (prev <= 1) {
-            if (!timeoutFiredRef.current) { timeoutFiredRef.current = true; handleTimeout("white"); }
+            if (!timeoutFiredRef.current && !isSpectator) { timeoutFiredRef.current = true; handleTimeout("white"); }
             return 0;
           }
           return prev - 1;
@@ -259,21 +262,21 @@ export default function GameRoom() {
       }
     }, 1000);
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
-  }, [match?.status, game.turn()]);
+  }, [match?.status, game.turn(), isSpectator]);
 
-  // Persist timer periodically
+  // Persist timer periodically (only for participants)
   useEffect(() => {
-    if (!match || match.status !== "active" || !isMyTurn) return;
+    if (!match || match.status !== "active" || !isMyTurn || isSpectator) return;
     const interval = setInterval(() => {
       supabase.from("matches").update({
         white_time_remaining: whiteTime, black_time_remaining: blackTime,
       }).eq("id", match.id).then();
     }, 10000);
     return () => clearInterval(interval);
-  }, [match?.id, match?.status, game.turn(), whiteTime, blackTime]);
+  }, [match?.id, match?.status, game.turn(), whiteTime, blackTime, isSpectator]);
 
   const handleTimeout = async (winner: "white" | "black") => {
-    if (!match || !user) return;
+    if (!match || !user || isSpectator) return;
     if (timerRef.current) clearInterval(timerRef.current);
     const winnerId = winner === "white" ? match.white_player_id : match.black_player_id;
     await supabase.rpc("end_match", {
@@ -287,13 +290,12 @@ export default function GameRoom() {
 
   const executeMove = useCallback(
     (sourceSquare: string, targetSquare: string) => {
-      if (!match || match.status !== "active" || !user) return false;
+      if (!match || match.status !== "active" || !user || isSpectator) return false;
 
       const piece = game.get(sourceSquare as Square);
       if (!piece) return false;
       if ((playerColor === "white" && piece.color !== "w") || (playerColor === "black" && piece.color !== "b")) return false;
 
-      // If not my turn, queue as pre-move
       if (!isMyTurn) {
         setPreMove({ from: sourceSquare as Square, to: targetSquare as Square });
         setSelectedSquare(null);
@@ -307,10 +309,7 @@ export default function GameRoom() {
       }
 
       const gameCopy = new Chess(game.fen());
-      // Load full PGN to preserve move history
-      try {
-        gameCopy.loadPgn(game.pgn());
-      } catch {}
+      try { gameCopy.loadPgn(game.pgn()); } catch {}
 
       const isPromotion = piece.type === "p" &&
         ((piece.color === "w" && targetSquare[1] === "8") || (piece.color === "b" && targetSquare[1] === "1"));
@@ -342,7 +341,6 @@ export default function GameRoom() {
         }).then(({ error }) => {
           if (error) console.error("Failed to end match:", error);
         });
-        // Also update board state
         supabase.from("matches").update({
           fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
           white_time_remaining: whiteTime, black_time_remaining: blackTime,
@@ -361,43 +359,41 @@ export default function GameRoom() {
       lastMoveTimestampRef.current = new Date().toISOString();
       return true;
     },
-    [game, match, user, playerColor, whiteTime, blackTime, isMyTurn]
+    [game, match, user, playerColor, whiteTime, blackTime, isMyTurn, isSpectator]
   );
 
   const onDrop = useCallback(
     (sourceSquare: string, targetSquare: string) => {
+      if (isSpectator) return false;
       setSelectedSquare(null);
       setLegalMoveSquares([]);
       return executeMove(sourceSquare, targetSquare);
     },
-    [executeMove]
+    [executeMove, isSpectator]
   );
 
-  // Tap-to-move: tap a piece to select, tap destination to move
   const onSquareClick = useCallback(
     (square: Square) => {
+      if (isSpectator) return;
       const piece = game.get(square);
       const isMyPiece = piece && (
         (playerColor === "white" && piece.color === "w") ||
         (playerColor === "black" && piece.color === "b")
       );
 
-      // If we already selected a square, try to move there
       if (selectedSquare) {
-        // If clicking the same square, deselect
         if (square === selectedSquare) {
           setSelectedSquare(null);
           setLegalMoveSquares([]);
           setHighlightSquares({});
           return;
         }
-        // If clicking another own piece, re-select it
         if (isMyPiece) {
           setSelectedSquare(square);
           const moves = game.moves({ square, verbose: true });
           setLegalMoveSquares(moves.map(m => m.to as Square));
           const highlights: Record<string, React.CSSProperties> = {
-          [square]: { backgroundColor: "hsla(217, 91%, 60%, 0.45)" },
+            [square]: { backgroundColor: "hsla(217, 91%, 60%, 0.45)" },
           };
           moves.forEach(m => {
             highlights[m.to] = {
@@ -410,7 +406,6 @@ export default function GameRoom() {
           setHighlightSquares(highlights);
           return;
         }
-        // Try executing the move
         const moved = executeMove(selectedSquare, square);
         if (!moved) {
           setSelectedSquare(null);
@@ -420,7 +415,6 @@ export default function GameRoom() {
         return;
       }
 
-      // No square selected yet – select own piece
       if (isMyPiece) {
         setSelectedSquare(square);
         const moves = game.moves({ square, verbose: true });
@@ -443,20 +437,21 @@ export default function GameRoom() {
         setHighlightSquares({});
       }
     },
-    [game, selectedSquare, executeMove, playerColor]
+    [game, selectedSquare, executeMove, playerColor, isSpectator]
   );
 
   const isDraggablePiece = useCallback(
     ({ piece }: { piece: string }) => {
+      if (isSpectator) return false;
       if (!match || match.status !== "active") return false;
       const pieceColor = piece[0] === "w" ? "white" : "black";
       return pieceColor === playerColor;
     },
-    [match, playerColor]
+    [match, playerColor, isSpectator]
   );
 
   const handleResign = async () => {
-    if (!match || !user) return;
+    if (!match || !user || isSpectator) return;
     const winnerId = match.white_player_id === user.id ? match.black_player_id : match.white_player_id;
     await supabase.rpc("end_match", {
       p_match_id: match.id,
@@ -468,7 +463,7 @@ export default function GameRoom() {
   };
 
   const handleOfferDraw = async () => {
-    if (!match || !user) return;
+    if (!match || !user || isSpectator) return;
     await supabase.from("matches").update({
       draw_offer_from: user.id,
     } as any).eq("id", match.id);
@@ -476,7 +471,7 @@ export default function GameRoom() {
   };
 
   const handleAcceptDraw = async () => {
-    if (!match) return;
+    if (!match || isSpectator) return;
     await supabase.rpc("end_match", {
       p_match_id: match.id,
       p_result: "draw",
@@ -486,7 +481,7 @@ export default function GameRoom() {
   };
 
   const handleDeclineDraw = async () => {
-    if (!match) return;
+    if (!match || isSpectator) return;
     await supabase.from("matches").update({
       draw_offer_from: null,
     } as any).eq("id", match.id);
@@ -494,7 +489,7 @@ export default function GameRoom() {
   };
 
   const handleAddTime = async () => {
-    if (!match || !user) return;
+    if (!match || !user || isSpectator) return;
     const opponentColor = playerColor === "white" ? "black" : "white";
     if (opponentColor === "white") {
       const newTime = whiteTime + 30;
@@ -509,7 +504,7 @@ export default function GameRoom() {
   };
 
   const handleRematch = async () => {
-    if (!match || !user) return;
+    if (!match || !user || isSpectator) return;
     const opponentId = match.white_player_id === user.id ? match.black_player_id : match.white_player_id;
     const colors = Math.random() > 0.5;
     const { data: newMatch } = await supabase
@@ -526,9 +521,7 @@ export default function GameRoom() {
     if (newMatch) navigate(`/game/${newMatch.id}`);
   };
 
-  // Use game.history() which works correctly when PGN is loaded
   const moveHistory = game.history();
-
   const drawOfferFromOpponent = match?.draw_offer_from && match.draw_offer_from !== user?.id;
 
   if (!match || !whiteProfile || !blackProfile) {
@@ -566,6 +559,11 @@ export default function GameRoom() {
         </Link>
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
+          {isSpectator && match.status === "active" && (
+            <span className="text-sm font-semibold text-muted-foreground px-3 py-1 rounded-full bg-secondary/60 flex items-center gap-1.5">
+              <Eye className="h-3.5 w-3.5" /> Spectating
+            </span>
+          )}
           {match.status === "completed" && (
             <span className="text-sm font-semibold text-primary px-3 py-1 rounded-full bg-primary/10">Game Over</span>
           )}
@@ -579,7 +577,7 @@ export default function GameRoom() {
               <PlayerInfo username={topPlayer.username} elo={topPlayer.elo_rating} timeRemaining={topTime} isActive={isTopActive && match.status === "active"} color={topColor as "white" | "black"} />
               <CapturedPieces game={game} color={topColor === "white" ? "black" : "white"} />
 
-              {drawOfferFromOpponent && match.status === "active" && (
+              {!isSpectator && drawOfferFromOpponent && match.status === "active" && (
                 <DrawOfferBanner onAccept={handleAcceptDraw} onDecline={handleDeclineDraw} />
               )}
 
@@ -592,8 +590,15 @@ export default function GameRoom() {
                   boardOrientation={playerColor}
                   boardWidth={boardWidth}
                   customBoardStyle={{ borderRadius: "1rem" }}
-                  customDarkSquareStyle={{ backgroundColor: "hsl(var(--board-dark))" }}
-                  customLightSquareStyle={{ backgroundColor: "hsl(var(--board-light))" }}
+                  customDarkSquareStyle={{
+                    backgroundColor: "hsl(var(--board-dark))",
+                    backgroundImage: "linear-gradient(135deg, hsla(217, 91%, 70%, 0.15) 0%, transparent 60%)",
+                    boxShadow: "inset 0 1px 2px hsla(217, 91%, 80%, 0.1)",
+                  }}
+                  customLightSquareStyle={{
+                    backgroundColor: "hsl(var(--board-light))",
+                    backgroundImage: "linear-gradient(135deg, hsla(0, 0%, 100%, 0.3) 0%, transparent 50%)",
+                  }}
                   customSquareStyles={mergedHighlights}
                   customDropSquareStyle={{ boxShadow: "inset 0 0 1px 6px hsla(217, 91%, 60%, 0.5)" }}
                   snapToCursor={true}
@@ -604,7 +609,8 @@ export default function GameRoom() {
               <CapturedPieces game={game} color={topColor === "white" ? "white" : "black"} />
               <PlayerInfo username={bottomPlayer.username} elo={bottomPlayer.elo_rating} timeRemaining={bottomTime} isActive={isBottomActive && match.status === "active"} color={bottomColor as "white" | "black"} />
 
-              {match.status === "active" && (
+              {/* Actions: only for participants */}
+              {match.status === "active" && !isSpectator && (
                 <div className="pt-2">
                   <GameActions
                     onResign={handleResign}
@@ -614,6 +620,16 @@ export default function GameRoom() {
                     onCancelPreMove={() => { setPreMove(null); setLegalMoveSquares([]); setHighlightSquares({}); }}
                     disabled={match.status !== "active"}
                   />
+                </div>
+              )}
+
+              {/* Spectator message */}
+              {match.status === "active" && isSpectator && (
+                <div className="pt-2 text-center">
+                  <div className="inline-flex items-center gap-2 rounded-xl bg-secondary/50 backdrop-blur-sm px-4 py-2 text-sm text-muted-foreground">
+                    <Eye className="h-4 w-4" />
+                    Spectating Match — Board is view-only
+                  </div>
                 </div>
               )}
             </div>
@@ -635,7 +651,7 @@ export default function GameRoom() {
         blackUsername={blackProfile.username}
         whiteElo={whiteProfile.elo_rating}
         blackElo={blackProfile.elo_rating}
-        onRematch={handleRematch}
+        onRematch={isSpectator ? () => navigate("/dashboard") : handleRematch}
         onDashboard={() => navigate("/dashboard")}
       />
     </div>

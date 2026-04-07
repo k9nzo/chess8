@@ -46,9 +46,9 @@
     --sidebar-border: 222 18% 18%;
     --sidebar-ring: 217 91% 60%;
 
-    /* Chess-specific tokens */
-    --board-light: 215 30% 78%;
-    --board-dark: 217 45% 42%;
+    /* Chess-specific tokens — Blue & White liquid glass */
+    --board-light: 210 40% 92%;
+    --board-dark: 217 60% 52%;
     --board-highlight: 45 90% 55%;
     --surface-elevated: 222 20% 14%;
     --surface-sunken: 222 28% 6%;
@@ -97,9 +97,9 @@
     --sidebar-border: 216 20% 85%;
     --sidebar-ring: 217 91% 55%;
 
-    /* Chess-specific tokens */
-    --board-light: 210 25% 88%;
-    --board-dark: 217 40% 52%;
+    /* Chess-specific tokens — Blue & White liquid glass */
+    --board-light: 210 30% 94%;
+    --board-dark: 217 55% 58%;
     --board-highlight: 45 90% 60%;
     --surface-elevated: 0 0% 100%;
     --surface-sunken: 216 20% 93%;
