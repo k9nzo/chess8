@@ -185,6 +185,15 @@
   overflow: hidden;
 }
 
+/* 2.5D chess pieces — faux depth with drop shadow */
+[data-piece] {
+  filter: drop-shadow(2px 4px 6px rgba(0, 0, 0, 0.4));
+  transition: filter 0.15s ease;
+}
+[data-piece]:hover {
+  filter: drop-shadow(3px 6px 8px rgba(0, 0, 0, 0.5));
+}
+
 /* Hide Lovable badge */
 [id*="lovable-badge"],
 a[href*="lovable.dev"],
