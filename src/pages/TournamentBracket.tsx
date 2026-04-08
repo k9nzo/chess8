@@ -1,7 +1,8 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { Crown, Eye, Swords, Trophy, XCircle, CheckCircle2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { motion, AnimatePresence } from "framer-motion";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,7 +44,7 @@ interface BracketMatch {
 
 export default function TournamentBracket() {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -52,6 +53,11 @@ export default function TournamentBracket() {
   const [matches, setMatches] = useState<BracketMatch[]>([]);
   const [hostUsername, setHostUsername] = useState("Unknown");
   const [loading, setLoading] = useState(true);
+  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+
+  const bracketContainerRef = useRef<HTMLDivElement>(null);
+  const matchCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const [svgLines, setSvgLines] = useState<{ x1: number; y1: number; x2: number; y2: number }[]>([]);
 
   const isHost = user?.id === tournament?.host_id;
 
@@ -96,7 +102,6 @@ export default function TournamentBracket() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  // Realtime
   useEffect(() => {
     if (!id) return;
     const channel = supabase
@@ -107,7 +112,7 @@ export default function TournamentBracket() {
     return () => { supabase.removeChannel(channel); };
   }, [id, fetchData]);
 
-  // State persistence: reset ready state when navigating away
+  // Reset ready state on unmount
   useEffect(() => {
     if (!user || !id) return;
     const resetReady = async () => {
@@ -205,7 +210,6 @@ export default function TournamentBracket() {
     }
   };
 
-  // Cancel Ready
   const handleCancelReady = async (bracketMatch: BracketMatch) => {
     if (!user) return;
     const isP1 = user.id === bracketMatch.player1_id;
@@ -254,18 +258,85 @@ export default function TournamentBracket() {
   const finalMatch = matches.find(m => m.round === totalRounds && m.winner_id);
   const champion = finalMatch ? (finalMatch.winner_id === finalMatch.player1_id ? finalMatch.player1_username : finalMatch.player2_username) : null;
 
-  // Find matches where current user has readied up (for Cancel Ready button below bracket)
-  const myReadyMatches = useMemo(() => {
-    if (!user) return [];
-    return matches.filter(m => {
+  // Find the match the user is involved in (for controls below bracket)
+  const myActiveMatch = useMemo(() => {
+    if (!user) return null;
+    return matches.find(m => {
       if (m.status !== "pending") return false;
-      const isP1 = m.player1_id === user.id;
-      const isP2 = m.player2_id === user.id;
-      if (isP1 && m.player1_ready) return true;
-      if (isP2 && m.player2_ready) return true;
-      return false;
-    });
+      const isBye = m.player1_id === m.player2_id;
+      if (isBye) return false;
+      return m.player1_id === user.id || m.player2_id === user.id;
+    }) ?? null;
   }, [matches, user]);
+
+  const myReady = myActiveMatch ? (
+    myActiveMatch.player1_id === user?.id ? myActiveMatch.player1_ready : myActiveMatch.player2_ready
+  ) : false;
+
+  // SVG connector line calculation
+  const computeLines = useCallback(() => {
+    const container = bracketContainerRef.current;
+    if (!container || bracketData.length < 2) { setSvgLines([]); return; }
+    const containerRect = container.getBoundingClientRect();
+    const lines: { x1: number; y1: number; x2: number; y2: number }[] = [];
+
+    for (let rIdx = 0; rIdx < bracketData.length - 1; rIdx++) {
+      const currentRound = bracketData[rIdx];
+      const nextRound = bracketData[rIdx + 1];
+
+      for (let nIdx = 0; nIdx < nextRound.matches.length; nIdx++) {
+        const nextMatch = nextRound.matches[nIdx];
+        const childIdx1 = nIdx * 2;
+        const childIdx2 = nIdx * 2 + 1;
+        const child1 = currentRound.matches[childIdx1];
+        const child2 = currentRound.matches[childIdx2];
+
+        const nextKey = nextMatch?.id ?? `empty-${rIdx + 1}-${nIdx}`;
+        const child1Key = child1?.id ?? `empty-${rIdx}-${childIdx1}`;
+        const child2Key = child2?.id ?? `empty-${rIdx}-${childIdx2}`;
+
+        const nextEl = matchCardRefs.current.get(nextKey);
+        const child1El = matchCardRefs.current.get(child1Key);
+        const child2El = matchCardRefs.current.get(child2Key);
+
+        if (nextEl && child1El) {
+          const r1 = child1El.getBoundingClientRect();
+          const r2 = nextEl.getBoundingClientRect();
+          lines.push({
+            x1: r1.right - containerRect.left,
+            y1: r1.top + r1.height / 2 - containerRect.top,
+            x2: r2.left - containerRect.left,
+            y2: r2.top + r2.height / 2 - containerRect.top,
+          });
+        }
+        if (nextEl && child2El) {
+          const r1 = child2El.getBoundingClientRect();
+          const r2 = nextEl.getBoundingClientRect();
+          lines.push({
+            x1: r1.right - containerRect.left,
+            y1: r1.top + r1.height / 2 - containerRect.top,
+            x2: r2.left - containerRect.left,
+            y2: r2.top + r2.height / 2 - containerRect.top,
+          });
+        }
+      }
+    }
+    setSvgLines(lines);
+  }, [bracketData]);
+
+  useLayoutEffect(() => {
+    computeLines();
+  }, [bracketData, matches, computeLines]);
+
+  useEffect(() => {
+    window.addEventListener("resize", computeLines);
+    return () => window.removeEventListener("resize", computeLines);
+  }, [computeLines]);
+
+  const setCardRef = useCallback((key: string) => (el: HTMLDivElement | null) => {
+    if (el) matchCardRefs.current.set(key, el);
+    else matchCardRefs.current.delete(key);
+  }, []);
 
   if (loading || !tournament) {
     return (
@@ -277,7 +348,6 @@ export default function TournamentBracket() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Nav */}
       <nav className="border-b border-border/50 px-6 py-4 flex items-center justify-between bg-card/60 backdrop-blur-xl sticky top-0 z-50">
         <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
@@ -315,56 +385,62 @@ export default function TournamentBracket() {
           </div>
         )}
 
-        {/* === HORIZONTAL BRACKET === */}
+        {/* === HORIZONTAL BRACKET with SVG overlay === */}
         {bracketData.length > 0 ? (
           <div className="overflow-x-auto pb-8">
-            <div className="inline-flex items-stretch" style={{ minWidth: bracketData.length * 260 + 100 }}>
+            <div
+              ref={bracketContainerRef}
+              className="relative inline-flex items-stretch"
+              style={{ minWidth: bracketData.length * 260 + 100 }}
+            >
+              {/* SVG connector overlay */}
+              <svg className="pointer-events-none absolute inset-0 w-full h-full" style={{ zIndex: 1 }}>
+                {svgLines.map((line, i) => {
+                  const midX = (line.x1 + line.x2) / 2;
+                  return (
+                    <path
+                      key={i}
+                      d={`M ${line.x1} ${line.y1} H ${midX} V ${line.y2} H ${line.x2}`}
+                      fill="none"
+                      stroke="hsl(var(--primary))"
+                      strokeOpacity="0.4"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  );
+                })}
+              </svg>
+
               {bracketData.map((roundData, roundIdx) => (
-                <div key={roundData.round} className="flex flex-col relative" style={{ width: 260 }}>
-                  {/* Round header */}
+                <div key={roundData.round} className="flex flex-col relative" style={{ width: 260, zIndex: 2 }}>
                   <h3 className="text-xs font-bold text-primary uppercase tracking-wider mb-4 text-center whitespace-nowrap">
                     {roundData.name}
                   </h3>
-
-                  {/* Matches with connectors */}
-                  <div className="flex flex-col justify-around flex-1 relative">
-                    {roundData.matches.map((m, mIdx) => (
-                      <div key={m?.id ?? `empty-${roundIdx}-${mIdx}`} className="flex items-center relative">
-                        {/* Incoming connector from previous round */}
-                        {roundIdx > 0 && (
-                          <div className="absolute -left-[30px] top-1/2 w-[30px] h-0.5 bg-primary/40" />
-                        )}
-
-                        {/* Match card */}
-                        <div className="flex-1 px-2">
+                  <div className="flex flex-col justify-around flex-1">
+                    {roundData.matches.map((m, mIdx) => {
+                      const key = m?.id ?? `empty-${roundIdx}-${mIdx}`;
+                      return (
+                        <div key={key} className="flex items-center px-2" ref={setCardRef(key)}>
                           <MatchCard
                             match={m}
                             user={user}
                             isHost={isHost}
-                            onReady={handleReady}
+                            isSelected={selectedMatchId === m?.id}
+                            onSelect={() => m && setSelectedMatchId(m.id)}
                             onSpectate={spectateMatch}
                             onCancelResult={handleCancelResult}
                           />
                         </div>
-
-                        {/* Outgoing connector to next round */}
-                        {roundIdx < bracketData.length - 1 && (
-                          <div className="absolute -right-[30px] top-1/2 w-[30px] h-0.5 bg-primary/40" />
-                        )}
-                      </div>
-                    ))}
-
-                    {/* Vertical merge lines between pairs */}
-                    {roundIdx < bracketData.length - 1 && roundData.matches.length > 1 && (
-                      <BracketConnectors matchCount={roundData.matches.length} />
-                    )}
+                      );
+                    })}
                   </div>
                 </div>
               ))}
 
               {/* Champion trophy */}
               {champion && (
-                <div className="flex flex-col items-center justify-center ml-4" style={{ width: 120 }}>
+                <div className="flex flex-col items-center justify-center ml-4" style={{ width: 120, zIndex: 2 }}>
                   <div className="rounded-2xl border-2 border-primary/50 bg-primary/10 backdrop-blur-xl p-6 text-center shadow-lg shadow-primary/20">
                     <Trophy className="h-10 w-10 text-primary mx-auto mb-2" />
                     <div className="text-xs uppercase tracking-wider text-primary font-bold mb-1">Champion</div>
@@ -380,20 +456,47 @@ export default function TournamentBracket() {
           </div>
         ) : null}
 
-        {/* Cancel Ready button below bracket */}
-        {myReadyMatches.length > 0 && (
-          <div className="max-w-7xl mx-auto mt-4 animate-reveal-up">
-            {myReadyMatches.map(m => (
-              <Button
-                key={m.id}
-                variant="outline"
-                size="sm"
-                className="rounded-xl border-destructive/50 text-destructive gap-1.5 mr-2"
-                onClick={() => handleCancelReady(m)}
-              >
-                <X className="h-3.5 w-3.5" /> Cancel Ready
-              </Button>
-            ))}
+        {/* === MATCH CONTROLS below bracket === */}
+        {myActiveMatch && user && !isGuest && (
+          <div className="max-w-7xl mx-auto mt-6">
+            <AnimatePresence mode="wait">
+              {!myReady ? (
+                <motion.div
+                  key="ready"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <Button
+                    size="lg"
+                    className="rounded-2xl font-semibold text-lg px-8 py-6 shadow-lg shadow-primary/20 gap-2"
+                    onClick={() => handleReady(myActiveMatch)}
+                  >
+                    <CheckCircle2 className="h-5 w-5" /> Ready Up
+                  </Button>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="cancel"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  transition={{ duration: 0.2 }}
+                  className="flex items-center gap-4"
+                >
+                  <div className="text-sm text-primary font-semibold animate-pulse">Waiting for opponent…</div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="rounded-xl border-destructive/50 text-destructive gap-1.5"
+                    onClick={() => handleCancelReady(myActiveMatch)}
+                  >
+                    <X className="h-3.5 w-3.5" /> Cancel Ready
+                  </Button>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
         )}
 
@@ -416,49 +519,27 @@ export default function TournamentBracket() {
   );
 }
 
-// ========== Bracket Connectors (vertical lines between pairs) ==========
-function BracketConnectors({ matchCount }: { matchCount: number }) {
-  // We render absolutely positioned vertical lines on the right side
-  // connecting each pair of matches for merging into the next round
-  const pairs = Math.floor(matchCount / 2);
-  if (pairs === 0) return null;
-
-  return (
-    <svg className="absolute right-0 top-0 w-[30px] h-full pointer-events-none" style={{ right: -30 }}>
-      {Array.from({ length: pairs }).map((_, i) => {
-        const topPct = ((i * 2 + 0.5) / matchCount) * 100;
-        const bottomPct = ((i * 2 + 1.5) / matchCount) * 100;
-        const midPct = (topPct + bottomPct) / 2;
-        return (
-          <g key={i}>
-            <line x1="0" y1={`${topPct}%`} x2="0" y2={`${bottomPct}%`} stroke="hsl(var(--primary))" strokeOpacity="0.4" strokeWidth="2" />
-            <line x1="0" y1={`${midPct}%`} x2="30" y2={`${midPct}%`} stroke="hsl(var(--primary))" strokeOpacity="0.4" strokeWidth="2" />
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-// ========== Match Card Component ==========
+// ========== Match Card (no ready/cancel buttons inside — they're below the bracket) ==========
 function MatchCard({
   match,
   user,
   isHost,
-  onReady,
+  isSelected,
+  onSelect,
   onSpectate,
   onCancelResult,
 }: {
   match: BracketMatch | null;
   user: any;
   isHost: boolean;
-  onReady: (m: BracketMatch) => void;
+  isSelected: boolean;
+  onSelect: () => void;
   onSpectate: (id: string) => void;
   onCancelResult: (m: BracketMatch) => void;
 }) {
   if (!match) {
     return (
-      <div className="rounded-2xl border border-border/30 bg-card/30 backdrop-blur-md p-4 shadow-md">
+      <div className="w-full rounded-2xl border border-border/30 bg-card/30 backdrop-blur-md p-4 shadow-md">
         <div className="text-center text-xs text-muted-foreground py-3">TBD</div>
       </div>
     );
@@ -466,18 +547,18 @@ function MatchCard({
 
   const isBye = match.player1_id === match.player2_id;
   const isMyMatch = user && (match.player1_id === user.id || match.player2_id === user.id);
-  const isP1 = user?.id === match.player1_id;
-  const isPending = match.status === "pending";
   const isActive = match.status === "active";
   const isCompleted = match.status === "completed";
-  const myReady = isP1 ? match.player1_ready : match.player2_ready;
-  const canReady = isMyMatch && isPending && !myReady && !isBye;
+  const isPending = match.status === "pending";
 
   return (
     <div
-      className={`rounded-2xl border p-3 backdrop-blur-xl shadow-lg transition-all duration-300 ${
+      onClick={onSelect}
+      className={`w-full rounded-2xl border p-3 backdrop-blur-xl shadow-lg transition-all duration-300 cursor-pointer ${
         isActive
           ? "border-primary/60 bg-primary/5 shadow-primary/15 ring-1 ring-primary/30"
+          : isSelected && isMyMatch
+          ? "border-primary/40 bg-card/80 ring-1 ring-primary/20"
           : isCompleted
           ? "border-border/40 bg-card/40"
           : "border-border/50 bg-card/60 hover:bg-card/80"
@@ -505,23 +586,13 @@ function MatchCard({
           />
 
           <div className="flex gap-1.5 mt-2 flex-wrap">
-            {canReady && (
-              <Button size="sm" className="flex-1 rounded-xl text-xs h-7 font-semibold" onClick={() => onReady(match)}>
-                <CheckCircle2 className="h-3 w-3 mr-1" /> Ready
-              </Button>
-            )}
-            {isMyMatch && isPending && myReady && (
-              <div className="flex-1 text-center text-[10px] text-primary font-semibold animate-pulse py-1">
-                Waiting for opponent…
-              </div>
-            )}
             {isActive && match.match_id && (
-              <Button size="sm" variant="outline" className="flex-1 rounded-xl text-xs h-7" onClick={() => onSpectate(match.match_id!)}>
+              <Button size="sm" variant="outline" className="flex-1 rounded-xl text-xs h-7" onClick={(e) => { e.stopPropagation(); onSpectate(match.match_id!); }}>
                 <Eye className="h-3 w-3 mr-1" /> {isMyMatch ? "Resume" : "Watch"}
               </Button>
             )}
             {isCompleted && isHost && (
-              <Button size="sm" variant="ghost" className="rounded-xl text-xs h-7 text-destructive" onClick={() => onCancelResult(match)}>
+              <Button size="sm" variant="ghost" className="rounded-xl text-xs h-7 text-destructive" onClick={(e) => { e.stopPropagation(); onCancelResult(match); }}>
                 <XCircle className="h-3 w-3 mr-1" /> Override
               </Button>
             )}
