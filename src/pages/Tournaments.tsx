@@ -50,7 +50,7 @@ function generateJoinCode(): string {
 }
 
 export default function Tournaments() {
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
@@ -201,7 +201,7 @@ export default function Tournaments() {
           <h1 className="text-3xl font-extrabold tracking-tight">Tournaments</h1>
         </div>
 
-        {user && (
+        {user && !isGuest && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10 animate-reveal-up" style={{ animationDelay: "100ms" }}>
             <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 space-y-3 shadow-lg">
               <h3 className="font-semibold flex items-center gap-2"><Plus className="h-4 w-4" /> Host a Tournament</h3>
@@ -225,6 +225,11 @@ export default function Tournaments() {
                 Join Tournament
               </Button>
             </div>
+          </div>
+        )}
+        {user && isGuest && (
+          <div className="mb-10 rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 text-center text-muted-foreground shadow-lg animate-reveal-up">
+            <p className="text-sm">Guests can spectate tournaments but cannot join or host. <Link to="/register" className="text-primary hover:underline font-medium">Create an account</Link> to participate.</p>
           </div>
         )}
 
@@ -264,7 +269,7 @@ export default function Tournaments() {
                             <Trophy className="h-4 w-4 mr-1" /> View Bracket
                           </Button>
                         )}
-                        {user && !isHost && (
+                        {user && !isHost && !isGuest && (
                           isRegistered ? (
                             <Button variant="outline" size="sm" onClick={() => unregister(t.id)} className="rounded-xl">
                               <UserMinus className="h-4 w-4 mr-1" /> Leave

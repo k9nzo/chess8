@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Crown } from "lucide-react";
+import { Crown, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,6 +12,7 @@ export default function Login() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [guestLoading, setGuestLoading] = useState(false);
   const { signIn } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
@@ -37,9 +38,21 @@ export default function Login() {
     }
   };
 
+  const playAsGuest = async () => {
+    setGuestLoading(true);
+    try {
+      const { error } = await supabase.auth.signInAnonymously();
+      if (error) throw error;
+      navigate("/dashboard");
+    } catch (err: any) {
+      toast({ title: "Guest login failed", description: err.message, variant: "destructive" });
+    } finally {
+      setGuestLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background flex flex-col px-6">
-      {/* Top-left branding */}
       <div className="pt-5 pl-1">
         <Link to="/" className="flex items-center gap-2 w-fit hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
@@ -64,6 +77,22 @@ export default function Login() {
                 {loading ? "Signing in…" : "Sign In"}
               </Button>
             </form>
+
+            <div className="relative my-5">
+              <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border/50" /></div>
+              <div className="relative flex justify-center text-xs uppercase"><span className="bg-card px-2 text-muted-foreground">or</span></div>
+            </div>
+
+            <Button
+              variant="outline"
+              className="w-full font-semibold rounded-xl gap-2"
+              onClick={playAsGuest}
+              disabled={guestLoading}
+            >
+              <Zap className="h-4 w-4" />
+              {guestLoading ? "Joining…" : "Play as Guest"}
+            </Button>
+
             <div className="text-center mt-3">
               <Link to="/forgot-password" className="text-sm text-primary hover:underline">
                 Forgot password?

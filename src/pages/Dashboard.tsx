@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Crown, LogOut, Swords, Trophy, TrendingUp } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import ThemeToggle from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -198,35 +199,52 @@ export default function Dashboard() {
               {rated ? "Elo will be updated" : "Elo won't change"}
             </span>
           </div>
-          {!finding ? (
-            <Button
-              size="lg"
-              className="w-full font-semibold text-lg py-6 active:scale-[0.98] transition-transform rounded-2xl shadow-lg shadow-primary/20"
-              onClick={findMatch}
-            >
-              <Swords className="h-5 w-5 mr-2" />
-              Find Match
-            </Button>
-          ) : (
-            <div className="flex gap-2">
-              <Button
-                size="lg"
-                className="flex-1 font-semibold text-lg py-6 rounded-2xl shadow-lg shadow-primary/20"
-                disabled
+          <AnimatePresence mode="wait">
+            {!finding ? (
+              <motion.div
+                key="find"
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.2 }}
               >
-                <Swords className="h-5 w-5 mr-2 animate-spin" />
-                Searching…
-              </Button>
-              <Button
-                size="lg"
-                variant="outline"
-                className="font-semibold text-lg py-6 rounded-2xl"
-                onClick={cancelSearch}
+                <Button
+                  size="lg"
+                  className="w-full font-semibold text-lg py-6 active:scale-[0.98] transition-transform rounded-2xl shadow-lg shadow-primary/20"
+                  onClick={findMatch}
+                >
+                  <Swords className="h-5 w-5 mr-2" />
+                  Find Match
+                </Button>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="searching"
+                initial={{ opacity: 0, scale: 0.97 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.2 }}
+                className="flex gap-2"
               >
-                Cancel
-              </Button>
-            </div>
-          )}
+                <Button
+                  size="lg"
+                  className="flex-1 font-semibold text-lg py-6 rounded-2xl shadow-lg shadow-primary/20"
+                  disabled
+                >
+                  <Swords className="h-5 w-5 mr-2 animate-spin" />
+                  Searching…
+                </Button>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="font-semibold text-lg py-6 rounded-2xl"
+                  onClick={cancelSearch}
+                >
+                  Cancel
+                </Button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
