@@ -62,8 +62,25 @@ export default function TournamentBracket() {
   const bracketContainerRef = useRef<HTMLDivElement>(null);
   const matchCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [svgLines, setSvgLines] = useState<{ x1: number; y1: number; x2: number; y2: number }[]>([]);
+  const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [playerToRemove, setPlayerToRemove] = useState<Registration | null>(null);
 
   const isHost = user?.id === tournament?.host_id;
+
+  const handleRemovePlayer = async () => {
+    if (!playerToRemove || !tournament || !isHost) return;
+    const { error } = await supabase
+      .from("tournament_registrations")
+      .delete()
+      .eq("id", playerToRemove.id);
+    if (error) {
+      toast({ title: "Failed to remove player", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Player removed", description: `${playerToRemove.username} was removed from the tournament.` });
+    }
+    setPlayerToRemove(null);
+    fetchData();
+  };
 
   const fetchData = useCallback(async () => {
     if (!id) return;
