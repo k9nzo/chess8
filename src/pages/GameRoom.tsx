@@ -68,14 +68,7 @@ export default function GameRoom() {
     return () => window.removeEventListener("resize", updateWidth);
   }, []);
 
-  // Lock viewport on mobile
-  useEffect(() => {
-    if (match?.status === "active" && boardRef.current) {
-      requestAnimationFrame(() => {
-        boardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      });
-    }
-  }, [game.fen(), match?.status]);
+  // (Removed auto-scroll on every move — was hijacking mobile viewport.)
 
   // Check visualization
   const getCheckSquare = (): Record<string, React.CSSProperties> => {
