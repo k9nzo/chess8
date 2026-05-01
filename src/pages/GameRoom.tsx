@@ -445,14 +445,40 @@ export default function GameRoom() {
 
   const handleResign = async () => {
     if (!match || !user || isSpectator) return;
+    if (timerRef.current) clearInterval(timerRef.current);
     const winnerId = match.white_player_id === user.id ? match.black_player_id : match.white_player_id;
-    await supabase.rpc("end_match", {
+    const { error } = await supabase.rpc("end_match", {
       p_match_id: match.id,
       p_winner_id: winnerId,
       p_result: "resignation",
       p_white_time: whiteTime,
       p_black_time: blackTime,
     });
+    if (error) {
+      toast({ title: "Failed to resign", description: error.message, variant: "destructive" });
+      return;
+    }
+    // Advance tournament bracket if this match belongs to one
+    const { data: tm } = await supabase
+      .from("tournament_matches")
+      .select("id, tournament_id")
+      .eq("match_id", match.id)
+      .maybeSingle();
+    if (tm) {
+      await supabase
+        .from("tournament_matches")
+        .update({ winner_id: winnerId, status: "completed" } as any)
+        .eq("id", tm.id);
+      await supabase
+        .from("tournament_registrations")
+        .update({ eliminated: true } as any)
+        .eq("tournament_id", tm.tournament_id)
+        .eq("user_id", user.id);
+      toast({ title: "You resigned", description: "Returning to the bracket…" });
+      setTimeout(() => navigate(`/tournament/${tm.tournament_id}`), 800);
+      return;
+    }
+    toast({ title: "You resigned" });
   };
 
   const handleOfferDraw = async () => {
