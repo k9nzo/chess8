@@ -299,6 +299,7 @@ export default function TournamentBracket() {
     const container = bracketContainerRef.current;
     if (!container || bracketData.length < 2) { setSvgLines([]); return; }
     const containerRect = container.getBoundingClientRect();
+    setSvgSize({ w: container.scrollWidth, h: container.scrollHeight });
     const lines: { x1: number; y1: number; x2: number; y2: number }[] = [];
 
     for (let rIdx = 0; rIdx < bracketData.length - 1; rIdx++) {
@@ -320,26 +321,19 @@ export default function TournamentBracket() {
         const child1El = matchCardRefs.current.get(child1Key);
         const child2El = matchCardRefs.current.get(child2Key);
 
-        if (nextEl && child1El) {
-          const r1 = child1El.getBoundingClientRect();
-          const r2 = nextEl.getBoundingClientRect();
+        const pushLine = (fromEl: HTMLElement, toEl: HTMLElement) => {
+          const r1 = fromEl.getBoundingClientRect();
+          const r2 = toEl.getBoundingClientRect();
           lines.push({
             x1: r1.right - containerRect.left,
-            y1: r1.top + r1.height / 2 - containerRect.top,
+            y1: r1.top - containerRect.top + r1.height / 2,
             x2: r2.left - containerRect.left,
-            y2: r2.top + r2.height / 2 - containerRect.top,
+            y2: r2.top - containerRect.top + r2.height / 2,
           });
-        }
-        if (nextEl && child2El) {
-          const r1 = child2El.getBoundingClientRect();
-          const r2 = nextEl.getBoundingClientRect();
-          lines.push({
-            x1: r1.right - containerRect.left,
-            y1: r1.top + r1.height / 2 - containerRect.top,
-            x2: r2.left - containerRect.left,
-            y2: r2.top + r2.height / 2 - containerRect.top,
-          });
-        }
+        };
+
+        if (nextEl && child1El) pushLine(child1El, nextEl);
+        if (nextEl && child2El) pushLine(child2El, nextEl);
       }
     }
     setSvgLines(lines);
@@ -347,6 +341,9 @@ export default function TournamentBracket() {
 
   useLayoutEffect(() => {
     computeLines();
+    // Re-measure on the next frame after layout settles
+    const raf = requestAnimationFrame(computeLines);
+    return () => cancelAnimationFrame(raf);
   }, [bracketData, matches, computeLines]);
 
   useEffect(() => {
