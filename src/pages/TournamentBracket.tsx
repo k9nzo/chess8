@@ -526,18 +526,63 @@ export default function TournamentBracket() {
         {/* Participants */}
         <div className="max-w-7xl mx-auto mt-8 rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-6 shadow-lg animate-reveal-up" style={{ animationDelay: "200ms" }}>
           <h3 className="font-semibold mb-4 text-lg">Participants ({registrations.length})</h3>
+          {isHost && (
+            <p className="text-xs text-muted-foreground mb-3">As host, you can remove a player by tapping their card.</p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-            {registrations.sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99)).map(r => (
-              <div key={r.id} className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-sm ${
-                r.eliminated ? "bg-destructive/10 text-muted-foreground line-through" : "bg-secondary/40"
-              }`}>
-                <span className="font-medium">{r.seed ? `#${r.seed} ` : ""}{r.username}</span>
-                <span className="text-xs text-muted-foreground">{r.elo_rating}</span>
-              </div>
-            ))}
+            {registrations.sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99)).map(r => {
+              const canKick = isHost && r.user_id !== user?.id;
+              return (
+                <div
+                  key={r.id}
+                  className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-sm gap-2 ${
+                    r.eliminated ? "bg-destructive/10 text-muted-foreground line-through" : "bg-secondary/40"
+                  }`}
+                >
+                  <span className="font-medium truncate">{r.seed ? `#${r.seed} ` : ""}{r.username}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs text-muted-foreground">{r.elo_rating}</span>
+                    {canKick && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setPlayerToRemove(r)}
+                        className="h-7 px-2 rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive gap-1"
+                      >
+                        <UserMinus className="h-3.5 w-3.5" />
+                        <span className="text-xs font-semibold">Remove</span>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
+
+      {/* Host: Remove player confirmation */}
+      <AlertDialog open={!!playerToRemove} onOpenChange={(open) => !open && setPlayerToRemove(null)}>
+        <AlertDialogContent className="rounded-2xl border-border bg-card/95 backdrop-blur-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-bold">Remove player?</AlertDialogTitle>
+            <AlertDialogDescription className="text-base">
+              Are you sure you want to remove{" "}
+              <span className="font-bold text-foreground">{playerToRemove?.username}</span>{" "}
+              from the tournament?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleRemovePlayer}
+              className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Remove Player
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
