@@ -1,7 +1,11 @@
 import { useEffect, useState, useCallback, useMemo, useRef, useLayoutEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
-import { Crown, Eye, Swords, Trophy, XCircle, CheckCircle2, X } from "lucide-react";
+import { Crown, Eye, Swords, Trophy, XCircle, CheckCircle2, X, UserMinus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { motion, AnimatePresence } from "framer-motion";
 import ThemeToggle from "@/components/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
@@ -58,8 +62,25 @@ export default function TournamentBracket() {
   const bracketContainerRef = useRef<HTMLDivElement>(null);
   const matchCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [svgLines, setSvgLines] = useState<{ x1: number; y1: number; x2: number; y2: number }[]>([]);
+  const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [playerToRemove, setPlayerToRemove] = useState<Registration | null>(null);
 
   const isHost = user?.id === tournament?.host_id;
+
+  const handleRemovePlayer = async () => {
+    if (!playerToRemove || !tournament || !isHost) return;
+    const { error } = await supabase
+      .from("tournament_registrations")
+      .delete()
+      .eq("id", playerToRemove.id);
+    if (error) {
+      toast({ title: "Failed to remove player", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Player removed", description: `${playerToRemove.username} was removed from the tournament.` });
+    }
+    setPlayerToRemove(null);
+    fetchData();
+  };
 
   const fetchData = useCallback(async () => {
     if (!id) return;
@@ -278,6 +299,7 @@ export default function TournamentBracket() {
     const container = bracketContainerRef.current;
     if (!container || bracketData.length < 2) { setSvgLines([]); return; }
     const containerRect = container.getBoundingClientRect();
+    setSvgSize({ w: container.scrollWidth, h: container.scrollHeight });
     const lines: { x1: number; y1: number; x2: number; y2: number }[] = [];
 
     for (let rIdx = 0; rIdx < bracketData.length - 1; rIdx++) {
@@ -299,26 +321,19 @@ export default function TournamentBracket() {
         const child1El = matchCardRefs.current.get(child1Key);
         const child2El = matchCardRefs.current.get(child2Key);
 
-        if (nextEl && child1El) {
-          const r1 = child1El.getBoundingClientRect();
-          const r2 = nextEl.getBoundingClientRect();
+        const pushLine = (fromEl: HTMLElement, toEl: HTMLElement) => {
+          const r1 = fromEl.getBoundingClientRect();
+          const r2 = toEl.getBoundingClientRect();
           lines.push({
             x1: r1.right - containerRect.left,
-            y1: r1.top + r1.height / 2 - containerRect.top,
+            y1: r1.top - containerRect.top + r1.height / 2,
             x2: r2.left - containerRect.left,
-            y2: r2.top + r2.height / 2 - containerRect.top,
+            y2: r2.top - containerRect.top + r2.height / 2,
           });
-        }
-        if (nextEl && child2El) {
-          const r1 = child2El.getBoundingClientRect();
-          const r2 = nextEl.getBoundingClientRect();
-          lines.push({
-            x1: r1.right - containerRect.left,
-            y1: r1.top + r1.height / 2 - containerRect.top,
-            x2: r2.left - containerRect.left,
-            y2: r2.top + r2.height / 2 - containerRect.top,
-          });
-        }
+        };
+
+        if (nextEl && child1El) pushLine(child1El, nextEl);
+        if (nextEl && child2El) pushLine(child2El, nextEl);
       }
     }
     setSvgLines(lines);
@@ -326,6 +341,9 @@ export default function TournamentBracket() {
 
   useLayoutEffect(() => {
     computeLines();
+    // Re-measure on the next frame after layout settles
+    const raf = requestAnimationFrame(computeLines);
+    return () => cancelAnimationFrame(raf);
   }, [bracketData, matches, computeLines]);
 
   useEffect(() => {
@@ -393,8 +411,13 @@ export default function TournamentBracket() {
               className="relative inline-flex items-stretch"
               style={{ minWidth: bracketData.length * 260 + 100 }}
             >
-              {/* SVG connector overlay */}
-              <svg className="pointer-events-none absolute inset-0 w-full h-full" style={{ zIndex: 1 }}>
+              {/* SVG connector overlay — explicit size keeps Y math aligned */}
+              <svg
+                className="pointer-events-none absolute top-0 left-0"
+                width={svgSize.w || "100%"}
+                height={svgSize.h || "100%"}
+                style={{ zIndex: 1, overflow: "visible" }}
+              >
                 {svgLines.map((line, i) => {
                   const midX = (line.x1 + line.x2) / 2;
                   return (
@@ -403,8 +426,8 @@ export default function TournamentBracket() {
                       d={`M ${line.x1} ${line.y1} H ${midX} V ${line.y2} H ${line.x2}`}
                       fill="none"
                       stroke="hsl(var(--primary))"
-                      strokeOpacity="0.4"
-                      strokeWidth="3"
+                      strokeOpacity="0.5"
+                      strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
@@ -503,18 +526,63 @@ export default function TournamentBracket() {
         {/* Participants */}
         <div className="max-w-7xl mx-auto mt-8 rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-6 shadow-lg animate-reveal-up" style={{ animationDelay: "200ms" }}>
           <h3 className="font-semibold mb-4 text-lg">Participants ({registrations.length})</h3>
+          {isHost && (
+            <p className="text-xs text-muted-foreground mb-3">As host, you can remove a player by tapping their card.</p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-            {registrations.sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99)).map(r => (
-              <div key={r.id} className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-sm ${
-                r.eliminated ? "bg-destructive/10 text-muted-foreground line-through" : "bg-secondary/40"
-              }`}>
-                <span className="font-medium">{r.seed ? `#${r.seed} ` : ""}{r.username}</span>
-                <span className="text-xs text-muted-foreground">{r.elo_rating}</span>
-              </div>
-            ))}
+            {registrations.sort((a, b) => (a.seed ?? 99) - (b.seed ?? 99)).map(r => {
+              const canKick = isHost && r.user_id !== user?.id;
+              return (
+                <div
+                  key={r.id}
+                  className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-sm gap-2 ${
+                    r.eliminated ? "bg-destructive/10 text-muted-foreground line-through" : "bg-secondary/40"
+                  }`}
+                >
+                  <span className="font-medium truncate">{r.seed ? `#${r.seed} ` : ""}{r.username}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs text-muted-foreground">{r.elo_rating}</span>
+                    {canKick && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setPlayerToRemove(r)}
+                        className="h-7 px-2 rounded-lg text-destructive hover:bg-destructive/10 hover:text-destructive gap-1"
+                      >
+                        <UserMinus className="h-3.5 w-3.5" />
+                        <span className="text-xs font-semibold">Remove</span>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
+
+      {/* Host: Remove player confirmation */}
+      <AlertDialog open={!!playerToRemove} onOpenChange={(open) => !open && setPlayerToRemove(null)}>
+        <AlertDialogContent className="rounded-2xl border-border bg-card/95 backdrop-blur-xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-bold">Remove player?</AlertDialogTitle>
+            <AlertDialogDescription className="text-base">
+              Are you sure you want to remove{" "}
+              <span className="font-bold text-foreground">{playerToRemove?.username}</span>{" "}
+              from the tournament?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-xl">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleRemovePlayer}
+              className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Remove Player
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
