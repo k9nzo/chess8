@@ -411,8 +411,13 @@ export default function TournamentBracket() {
               className="relative inline-flex items-stretch"
               style={{ minWidth: bracketData.length * 260 + 100 }}
             >
-              {/* SVG connector overlay */}
-              <svg className="pointer-events-none absolute inset-0 w-full h-full" style={{ zIndex: 1 }}>
+              {/* SVG connector overlay — explicit size keeps Y math aligned */}
+              <svg
+                className="pointer-events-none absolute top-0 left-0"
+                width={svgSize.w || "100%"}
+                height={svgSize.h || "100%"}
+                style={{ zIndex: 1, overflow: "visible" }}
+              >
                 {svgLines.map((line, i) => {
                   const midX = (line.x1 + line.x2) / 2;
                   return (
@@ -421,8 +426,8 @@ export default function TournamentBracket() {
                       d={`M ${line.x1} ${line.y1} H ${midX} V ${line.y2} H ${line.x2}`}
                       fill="none"
                       stroke="hsl(var(--primary))"
-                      strokeOpacity="0.4"
-                      strokeWidth="3"
+                      strokeOpacity="0.5"
+                      strokeWidth="2"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
