@@ -237,6 +237,7 @@ export default function TournamentBracket() {
   // Dual Opt-In Ready
   const handleReady = async (bracketMatch: BracketMatch) => {
     if (!user) return;
+    if (!bracketMatch.player1_id || !bracketMatch.player2_id) return;
     const isP1 = user.id === bracketMatch.player1_id;
     const isP2 = user.id === bracketMatch.player2_id;
     if (!isP1 && !isP2) return;
@@ -268,6 +269,7 @@ export default function TournamentBracket() {
   const handleCancelReady = async (bracketMatch: BracketMatch) => {
     if (!user) return;
     const isP1 = user.id === bracketMatch.player1_id;
+    if (!isP1 && user.id !== bracketMatch.player2_id) return;
     const field = isP1 ? { player1_ready: false } : { player2_ready: false };
     await supabase.from("tournament_matches").update(field as any).eq("id", bracketMatch.id);
     toast({ title: "Ready cancelled" });
@@ -278,8 +280,10 @@ export default function TournamentBracket() {
     if (!isHost) return;
     await supabase.from("tournament_matches").update({ winner_id: null, status: "pending", player1_ready: false, player2_ready: false } as any).eq("id", bracketMatch.id);
     const loserId = bracketMatch.winner_id === bracketMatch.player1_id ? bracketMatch.player2_id : bracketMatch.player1_id;
-    await supabase.from("tournament_registrations").update({ eliminated: false } as any)
-      .eq("tournament_id", tournament!.id).eq("user_id", loserId);
+    if (loserId) {
+      await supabase.from("tournament_registrations").update({ eliminated: false } as any)
+        .eq("tournament_id", tournament!.id).eq("user_id", loserId);
+    }
     toast({ title: "Match result cancelled" });
     fetchData();
   };
