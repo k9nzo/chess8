@@ -446,8 +446,8 @@ export default function TournamentBracket() {
           <div className="overflow-x-auto pb-8">
             <div
               ref={bracketContainerRef}
-              className="relative inline-flex items-stretch"
-              style={{ minWidth: bracketData.length * 220 + 100 }}
+              className="relative inline-flex items-stretch gap-x-20"
+              style={{ minWidth: bracketData.length * 220 + Math.max(0, bracketData.length - 1) * 80 + 100 }}
             >
               {/* SVG connector overlay — explicit size keeps Y math aligned */}
               <svg
@@ -651,7 +651,7 @@ function MatchCard({
     );
   }
 
-  const isBye = match.player1_id === match.player2_id;
+  const isBye = Boolean(match.player1_id && match.player1_id === match.player2_id);
   const isMyMatch = user && (match.player1_id === user.id || match.player2_id === user.id);
   const isActive = match.status === "active";
   const isCompleted = match.status === "completed";
@@ -675,6 +675,22 @@ function MatchCard({
           <span className="font-semibold text-foreground">{match.player1_username}</span>
           <span className="ml-1 text-xs italic">— Bye</span>
         </div>
+      ) : isCompleted && (!match.player1_id || !match.player2_id) ? (
+        <>
+          <PlayerSlot
+            name={match.player1_id ? match.player1_username ?? "TBD" : "Removed"}
+            isWinner={Boolean(match.player1_id && match.winner_id === match.player1_id)}
+            isReady={false}
+            isPending={false}
+          />
+          <div className="text-center text-[10px] text-muted-foreground font-bold my-1 tracking-widest">FORFEIT</div>
+          <PlayerSlot
+            name={match.player2_id ? match.player2_username ?? "TBD" : "Removed"}
+            isWinner={Boolean(match.player2_id && match.winner_id === match.player2_id)}
+            isReady={false}
+            isPending={false}
+          />
+        </>
       ) : (
         <>
           <PlayerSlot
