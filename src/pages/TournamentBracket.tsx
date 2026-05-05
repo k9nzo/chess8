@@ -69,15 +69,45 @@ export default function TournamentBracket() {
 
   const handleRemovePlayer = async () => {
     if (!playerToRemove || !tournament || !isHost) return;
+    const removedUserId = playerToRemove.user_id;
+
     const { error } = await supabase
       .from("tournament_registrations")
       .delete()
       .eq("id", playerToRemove.id);
     if (error) {
       toast({ title: "Failed to remove player", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: "Player removed", description: `${playerToRemove.username} was removed from the tournament.` });
+      setPlayerToRemove(null);
+      return;
     }
+
+    // If tournament has started, forfeit any pending matches involving the removed player
+    if (tournament.status !== "lobby") {
+      const { data: pendingMatches } = await supabase
+        .from("tournament_matches")
+        .select("*")
+        .eq("tournament_id", tournament.id)
+        .eq("status", "pending");
+
+      const affected = (pendingMatches ?? []).filter(
+        (m: any) => m.player1_id === removedUserId || m.player2_id === removedUserId
+      );
+
+      for (const m of affected) {
+        const opponentId = m.player1_id === removedUserId ? m.player2_id : m.player1_id;
+        await supabase
+          .from("tournament_matches")
+          .update({
+            winner_id: opponentId,
+            status: "completed",
+            player1_ready: false,
+            player2_ready: false,
+          } as any)
+          .eq("id", m.id);
+      }
+    }
+
+    toast({ title: "Player removed", description: `${playerToRemove.username} was removed from the tournament.` });
     setPlayerToRemove(null);
     fetchData();
   };
