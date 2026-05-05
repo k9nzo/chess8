@@ -439,7 +439,7 @@ export default function TournamentBracket() {
             <div
               ref={bracketContainerRef}
               className="relative inline-flex items-stretch"
-              style={{ minWidth: bracketData.length * 260 + 100 }}
+              style={{ minWidth: bracketData.length * 220 + 100 }}
             >
               {/* SVG connector overlay — explicit size keeps Y math aligned */}
               <svg
@@ -466,11 +466,11 @@ export default function TournamentBracket() {
               </svg>
 
               {bracketData.map((roundData, roundIdx) => (
-                <div key={roundData.round} className="flex flex-col relative" style={{ width: 260, zIndex: 2 }}>
+                <div key={roundData.round} className="flex flex-col relative" style={{ width: 220, zIndex: 2 }}>
                   <h3 className="text-xs font-bold text-primary uppercase tracking-wider mb-4 text-center whitespace-nowrap">
                     {roundData.name}
                   </h3>
-                  <div className="flex flex-col justify-around flex-1">
+                  <div className="flex flex-col flex-1 justify-around gap-6 py-4">
                     {roundData.matches.map((m, mIdx) => {
                       const key = m?.id ?? `empty-${roundIdx}-${mIdx}`;
                       return (
