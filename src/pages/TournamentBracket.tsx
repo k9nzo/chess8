@@ -35,8 +35,8 @@ interface BracketMatch {
   tournament_id: string;
   round: number;
   bracket_position: number | null;
-  player1_id: string;
-  player2_id: string;
+  player1_id: string | null;
+  player2_id: string | null;
   winner_id: string | null;
   status: string;
   match_id: string | null;
@@ -81,23 +81,27 @@ export default function TournamentBracket() {
       return;
     }
 
-    // If tournament has started, forfeit any pending matches involving the removed player
+    // If tournament has started, explicitly forfeit pending matches involving the removed player
     if (tournament.status !== "lobby") {
-      const { data: pendingMatches } = await supabase
+      const { data: pendingMatches, error: matchError } = await supabase
         .from("tournament_matches")
         .select("*")
         .eq("tournament_id", tournament.id)
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .or(`player1_id.eq.${removedUserId},player2_id.eq.${removedUserId}`);
 
-      const affected = (pendingMatches ?? []).filter(
-        (m: any) => m.player1_id === removedUserId || m.player2_id === removedUserId
-      );
+      if (matchError) {
+        toast({ title: "Player removed, match cleanup failed", description: matchError.message, variant: "destructive" });
+      }
 
-      for (const m of affected) {
+      for (const m of pendingMatches ?? []) {
         const opponentId = m.player1_id === removedUserId ? m.player2_id : m.player1_id;
+        if (!opponentId) continue;
         await supabase
           .from("tournament_matches")
           .update({
+            player1_id: m.player1_id === removedUserId ? null : m.player1_id,
+            player2_id: m.player2_id === removedUserId ? null : m.player2_id,
             winner_id: opponentId,
             status: "completed",
             player1_ready: false,
