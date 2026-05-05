@@ -217,9 +217,9 @@ export type Database = {
           created_at: string
           id: string
           match_id: string | null
-          player1_id: string
+          player1_id: string | null
           player1_ready: boolean
-          player2_id: string
+          player2_id: string | null
           player2_ready: boolean
           round: number
           status: string
@@ -231,9 +231,9 @@ export type Database = {
           created_at?: string
           id?: string
           match_id?: string | null
-          player1_id: string
+          player1_id?: string | null
           player1_ready?: boolean
-          player2_id: string
+          player2_id?: string | null
           player2_ready?: boolean
           round?: number
           status?: string
@@ -245,9 +245,9 @@ export type Database = {
           created_at?: string
           id?: string
           match_id?: string | null
-          player1_id?: string
+          player1_id?: string | null
           player1_ready?: boolean
-          player2_id?: string
+          player2_id?: string | null
           player2_ready?: boolean
           round?: number
           status?: string

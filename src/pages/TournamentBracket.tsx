@@ -35,8 +35,8 @@ interface BracketMatch {
   tournament_id: string;
   round: number;
   bracket_position: number | null;
-  player1_id: string;
-  player2_id: string;
+  player1_id: string | null;
+  player2_id: string | null;
   winner_id: string | null;
   status: string;
   match_id: string | null;
@@ -81,23 +81,27 @@ export default function TournamentBracket() {
       return;
     }
 
-    // If tournament has started, forfeit any pending matches involving the removed player
+    // If tournament has started, explicitly forfeit pending matches involving the removed player
     if (tournament.status !== "lobby") {
-      const { data: pendingMatches } = await supabase
+      const { data: pendingMatches, error: matchError } = await supabase
         .from("tournament_matches")
         .select("*")
         .eq("tournament_id", tournament.id)
-        .eq("status", "pending");
+        .eq("status", "pending")
+        .or(`player1_id.eq.${removedUserId},player2_id.eq.${removedUserId}`);
 
-      const affected = (pendingMatches ?? []).filter(
-        (m: any) => m.player1_id === removedUserId || m.player2_id === removedUserId
-      );
+      if (matchError) {
+        toast({ title: "Player removed, match cleanup failed", description: matchError.message, variant: "destructive" });
+      }
 
-      for (const m of affected) {
+      for (const m of pendingMatches ?? []) {
         const opponentId = m.player1_id === removedUserId ? m.player2_id : m.player1_id;
+        if (!opponentId) continue;
         await supabase
           .from("tournament_matches")
           .update({
+            player1_id: m.player1_id === removedUserId ? null : m.player1_id,
+            player2_id: m.player2_id === removedUserId ? null : m.player2_id,
             winner_id: opponentId,
             status: "completed",
             player1_ready: false,
@@ -233,6 +237,7 @@ export default function TournamentBracket() {
   // Dual Opt-In Ready
   const handleReady = async (bracketMatch: BracketMatch) => {
     if (!user) return;
+    if (!bracketMatch.player1_id || !bracketMatch.player2_id) return;
     const isP1 = user.id === bracketMatch.player1_id;
     const isP2 = user.id === bracketMatch.player2_id;
     if (!isP1 && !isP2) return;
@@ -264,6 +269,7 @@ export default function TournamentBracket() {
   const handleCancelReady = async (bracketMatch: BracketMatch) => {
     if (!user) return;
     const isP1 = user.id === bracketMatch.player1_id;
+    if (!isP1 && user.id !== bracketMatch.player2_id) return;
     const field = isP1 ? { player1_ready: false } : { player2_ready: false };
     await supabase.from("tournament_matches").update(field as any).eq("id", bracketMatch.id);
     toast({ title: "Ready cancelled" });
@@ -274,8 +280,10 @@ export default function TournamentBracket() {
     if (!isHost) return;
     await supabase.from("tournament_matches").update({ winner_id: null, status: "pending", player1_ready: false, player2_ready: false } as any).eq("id", bracketMatch.id);
     const loserId = bracketMatch.winner_id === bracketMatch.player1_id ? bracketMatch.player2_id : bracketMatch.player1_id;
-    await supabase.from("tournament_registrations").update({ eliminated: false } as any)
-      .eq("tournament_id", tournament!.id).eq("user_id", loserId);
+    if (loserId) {
+      await supabase.from("tournament_registrations").update({ eliminated: false } as any)
+        .eq("tournament_id", tournament!.id).eq("user_id", loserId);
+    }
     toast({ title: "Match result cancelled" });
     fetchData();
   };
@@ -438,8 +446,8 @@ export default function TournamentBracket() {
           <div className="overflow-x-auto pb-8">
             <div
               ref={bracketContainerRef}
-              className="relative inline-flex items-stretch"
-              style={{ minWidth: bracketData.length * 220 + 100 }}
+              className="relative inline-flex items-stretch gap-x-20"
+              style={{ minWidth: bracketData.length * 220 + Math.max(0, bracketData.length - 1) * 80 + 100 }}
             >
               {/* SVG connector overlay — explicit size keeps Y math aligned */}
               <svg
@@ -643,7 +651,7 @@ function MatchCard({
     );
   }
 
-  const isBye = match.player1_id === match.player2_id;
+  const isBye = Boolean(match.player1_id && match.player1_id === match.player2_id);
   const isMyMatch = user && (match.player1_id === user.id || match.player2_id === user.id);
   const isActive = match.status === "active";
   const isCompleted = match.status === "completed";
@@ -667,6 +675,22 @@ function MatchCard({
           <span className="font-semibold text-foreground">{match.player1_username}</span>
           <span className="ml-1 text-xs italic">— Bye</span>
         </div>
+      ) : isCompleted && (!match.player1_id || !match.player2_id) ? (
+        <>
+          <PlayerSlot
+            name={match.player1_id ? match.player1_username ?? "TBD" : "Removed"}
+            isWinner={Boolean(match.player1_id && match.winner_id === match.player1_id)}
+            isReady={false}
+            isPending={false}
+          />
+          <div className="text-center text-[10px] text-muted-foreground font-bold my-1 tracking-widest">FORFEIT</div>
+          <PlayerSlot
+            name={match.player2_id ? match.player2_username ?? "TBD" : "Removed"}
+            isWinner={Boolean(match.player2_id && match.winner_id === match.player2_id)}
+            isReady={false}
+            isPending={false}
+          />
+        </>
       ) : (
         <>
           <PlayerSlot
