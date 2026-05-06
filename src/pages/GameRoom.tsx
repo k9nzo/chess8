@@ -706,6 +706,10 @@ export default function GameRoom() {
         blackElo={blackProfile.elo_rating}
         onRematch={isSpectator ? () => navigate("/dashboard") : handleRematch}
         onDashboard={() => navigate("/dashboard")}
+        rematchRequestedBy={match.rematch_requested_by ?? null}
+        onAcceptRematch={handleAcceptRematch}
+        onDeclineRematch={handleDeclineRematch}
+        isSpectator={isSpectator}
       />
     </div>
   );
