@@ -450,7 +450,7 @@ export default function GameRoom() {
     const { error } = await supabase.rpc("end_match", {
       p_match_id: match.id,
       p_winner_id: winnerId,
-      p_result: "resignation",
+      p_result: "resigned",
       p_white_time: whiteTime,
       p_black_time: blackTime,
     });
