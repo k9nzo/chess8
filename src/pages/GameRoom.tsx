@@ -166,6 +166,10 @@ export default function GameRoom() {
           if (updated.status === "completed") {
             setShowGameOver(true);
           }
+          // Auto-navigate both players when a rematch match is created
+          if (updated.rematch_match_id && updated.rematch_match_id !== id) {
+            navigate(`/game/${updated.rematch_match_id}`);
+          }
         }
       )
       .subscribe();
