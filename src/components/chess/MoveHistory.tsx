@@ -22,7 +22,7 @@ export default function MoveHistory({ moves }: MoveHistoryProps) {
   }, [moves.length]);
 
   return (
-    <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl flex flex-col h-full shadow-lg">
+    <div ref={viewportRef} className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl flex flex-col h-full shadow-lg">
       <div className="px-4 py-3 border-b border-border/50">
         <h3 className="text-sm font-semibold">Moves</h3>
       </div>
@@ -38,7 +38,6 @@ export default function MoveHistory({ moves }: MoveHistoryProps) {
                 <span className="w-16 text-muted-foreground">{black ?? ""}</span>
               </div>
             ))}
-            <div ref={bottomRef} />
           </div>
         )}
       </ScrollArea>
