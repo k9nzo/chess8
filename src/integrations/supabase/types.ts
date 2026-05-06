@@ -116,6 +116,7 @@ export type Database = {
           id: string
           pgn: string | null
           rated: boolean
+          rematch_requested_by: string | null
           result: string | null
           status: string
           updated_at: string
@@ -133,6 +134,7 @@ export type Database = {
           id?: string
           pgn?: string | null
           rated?: boolean
+          rematch_requested_by?: string | null
           result?: string | null
           status?: string
           updated_at?: string
@@ -150,6 +152,7 @@ export type Database = {
           id?: string
           pgn?: string | null
           rated?: boolean
+          rematch_requested_by?: string | null
           result?: string | null
           status?: string
           updated_at?: string
