@@ -1,4 +1,4 @@
-import { Crown, RotateCcw, Home } from "lucide-react";
+import { Crown, RotateCcw, Home, Check, X, Loader2 } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -20,10 +20,15 @@ interface GameOverModalProps {
   blackElo: number;
   onRematch: () => void;
   onDashboard: () => void;
+  rematchRequestedBy?: string | null;
+  onAcceptRematch?: () => void;
+  onDeclineRematch?: () => void;
+  isSpectator?: boolean;
 }
 
 export default function GameOverModal({
-  open, result, winnerId, userId, whiteUsername, blackUsername, whiteElo, blackElo, onRematch, onDashboard,
+  open, result, winnerId, userId, whiteUsername, blackUsername, whiteElo, blackElo,
+  onRematch, onDashboard, rematchRequestedBy, onAcceptRematch, onDeclineRematch, isSpectator,
 }: GameOverModalProps) {
   const isDraw = result === "draw";
   const isWinner = winnerId === userId;
@@ -40,13 +45,16 @@ export default function GameOverModal({
   } else if (result === "black" || result === "black_timeout") {
     title = `${blackUsername} Wins!`;
     description = result === "black_timeout" ? "White ran out of time." : "Black wins by checkmate.";
-  } else if (result === "resignation") {
+  } else if (result === "resigned" || result === "resignation") {
     title = isWinner ? "You Won!" : "You Lost!";
     description = "Game ended by resignation.";
   } else if (result) {
     title = isWinner ? "You Won!" : "You Lost!";
     description = "Game completed.";
   }
+
+  const iRequested = !!rematchRequestedBy && rematchRequestedBy === userId;
+  const opponentRequested = !!rematchRequestedBy && rematchRequestedBy !== userId;
 
   return (
     <AlertDialog open={open}>
@@ -74,10 +82,30 @@ export default function GameOverModal({
           </div>
         </div>
 
+        {opponentRequested && !isSpectator && (
+          <div className="mb-2 rounded-2xl border border-primary/40 bg-primary/10 p-4 text-center">
+            <p className="text-sm font-semibold mb-3">Opponent wants a rematch!</p>
+            <div className="flex gap-2">
+              <Button onClick={onAcceptRematch} className="flex-1 rounded-xl">
+                <Check className="h-4 w-4 mr-1.5" /> Accept
+              </Button>
+              <Button variant="outline" onClick={onDeclineRematch} className="flex-1 rounded-xl">
+                <X className="h-4 w-4 mr-1.5" /> Decline
+              </Button>
+            </div>
+          </div>
+        )}
+
         <AlertDialogFooter className="flex-col gap-2 sm:flex-col">
-          <Button onClick={onRematch} className="w-full font-semibold rounded-xl">
-            <RotateCcw className="h-4 w-4 mr-2" /> Request Rematch
-          </Button>
+          {iRequested ? (
+            <Button disabled className="w-full font-semibold rounded-xl">
+              <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Waiting for opponent…
+            </Button>
+          ) : !opponentRequested ? (
+            <Button onClick={onRematch} className="w-full font-semibold rounded-xl">
+              <RotateCcw className="h-4 w-4 mr-2" /> Request Rematch
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={onDashboard} className="w-full rounded-xl">
             <Home className="h-4 w-4 mr-2" /> Return to Dashboard
           </Button>
