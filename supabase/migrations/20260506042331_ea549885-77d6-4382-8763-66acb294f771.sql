@@ -1,0 +1,2 @@
+ALTER TABLE public.matches DROP CONSTRAINT IF EXISTS matches_result_check;
+ALTER TABLE public.matches ADD CONSTRAINT matches_result_check CHECK (result = ANY (ARRAY['white'::text, 'black'::text, 'draw'::text, 'resigned'::text, 'white_timeout'::text, 'black_timeout'::text]));
