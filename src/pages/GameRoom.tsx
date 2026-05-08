@@ -16,7 +16,7 @@ import GameActions from "@/components/chess/GameActions";
 import DrawOfferBanner from "@/components/chess/DrawOfferBanner";
 import { useToast } from "@/hooks/use-toast";
 
-type Match = Tables<"matches"> & { draw_offer_from?: string | null; rematch_requested_by?: string | null; rematch_match_id?: string | null };
+type Match = Tables<"matches"> & { draw_offer_from?: string | null; rematch_requested_by?: string | null; rematch_match_id?: string | null; next_match_id?: string | null };
 type Profile = Tables<"profiles">;
 
 const ELO_CHANGE = 50;
@@ -167,8 +167,9 @@ export default function GameRoom() {
             setShowGameOver(true);
           }
           // Auto-navigate both players when a rematch match is created
-          if (updated.rematch_match_id && updated.rematch_match_id !== id) {
-            navigate(`/game/${updated.rematch_match_id}`);
+          const nextId = (updated as any).next_match_id ?? updated.rematch_match_id;
+          if (nextId && nextId !== id) {
+            navigate(`/game/${nextId}`);
           }
         }
       )
@@ -560,7 +561,7 @@ export default function GameRoom() {
     }
     await supabase
       .from("matches")
-      .update({ rematch_match_id: newMatch.id, rematch_requested_by: null } as any)
+      .update({ next_match_id: newMatch.id, rematch_match_id: newMatch.id, rematch_requested_by: null } as any)
       .eq("id", match.id);
     navigate(`/game/${newMatch.id}`);
   };
