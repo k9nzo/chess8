@@ -561,7 +561,7 @@ export default function GameRoom() {
     }
     await supabase
       .from("matches")
-      .update({ rematch_match_id: newMatch.id, rematch_requested_by: null } as any)
+      .update({ next_match_id: newMatch.id, rematch_match_id: newMatch.id, rematch_requested_by: null } as any)
       .eq("id", match.id);
     navigate(`/game/${newMatch.id}`);
   };
