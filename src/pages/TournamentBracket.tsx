@@ -691,6 +691,27 @@ function MatchCard({
             isPending={false}
           />
         </>
+      ) : isCompleted && match.winner_id ? (
+        <>
+          <PlayerSlot
+            name={
+              match.winner_id === match.player1_id
+                ? match.player1_username ?? "TBD"
+                : match.player2_username ?? "TBD"
+            }
+            isWinner={true}
+            isReady={false}
+            isPending={false}
+          />
+          <div className="text-center text-[10px] text-primary font-bold mt-1.5 tracking-widest">ADVANCED</div>
+          {isHost && (
+            <div className="flex gap-1.5 mt-2">
+              <Button size="sm" variant="ghost" className="rounded-xl text-xs h-7 text-destructive" onClick={(e) => { e.stopPropagation(); onCancelResult(match); }}>
+                <XCircle className="h-3 w-3 mr-1" /> Override
+              </Button>
+            </div>
+          )}
+        </>
       ) : (
         <>
           <PlayerSlot
@@ -711,11 +732,6 @@ function MatchCard({
             {isActive && match.match_id && (
               <Button size="sm" variant="outline" className="flex-1 rounded-xl text-xs h-7" onClick={(e) => { e.stopPropagation(); onSpectate(match.match_id!); }}>
                 <Eye className="h-3 w-3 mr-1" /> {isMyMatch ? "Resume" : "Watch"}
-              </Button>
-            )}
-            {isCompleted && isHost && (
-              <Button size="sm" variant="ghost" className="rounded-xl text-xs h-7 text-destructive" onClick={(e) => { e.stopPropagation(); onCancelResult(match); }}>
-                <XCircle className="h-3 w-3 mr-1" /> Override
               </Button>
             )}
           </div>
