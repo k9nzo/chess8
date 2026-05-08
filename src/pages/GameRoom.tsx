@@ -16,7 +16,7 @@ import GameActions from "@/components/chess/GameActions";
 import DrawOfferBanner from "@/components/chess/DrawOfferBanner";
 import { useToast } from "@/hooks/use-toast";
 
-type Match = Tables<"matches"> & { draw_offer_from?: string | null; rematch_requested_by?: string | null; rematch_match_id?: string | null };
+type Match = Tables<"matches"> & { draw_offer_from?: string | null; rematch_requested_by?: string | null; rematch_match_id?: string | null; next_match_id?: string | null };
 type Profile = Tables<"profiles">;
 
 const ELO_CHANGE = 50;
