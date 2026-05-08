@@ -114,6 +114,7 @@ export type Database = {
           draw_offer_from: string | null
           fen: string | null
           id: string
+          next_match_id: string | null
           pgn: string | null
           rated: boolean
           rematch_match_id: string | null
@@ -133,6 +134,7 @@ export type Database = {
           draw_offer_from?: string | null
           fen?: string | null
           id?: string
+          next_match_id?: string | null
           pgn?: string | null
           rated?: boolean
           rematch_match_id?: string | null
@@ -152,6 +154,7 @@ export type Database = {
           draw_offer_from?: string | null
           fen?: string | null
           id?: string
+          next_match_id?: string | null
           pgn?: string | null
           rated?: boolean
           rematch_match_id?: string | null
