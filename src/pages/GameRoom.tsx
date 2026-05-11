@@ -29,6 +29,7 @@ export default function GameRoom() {
   const boardRef = useRef<HTMLDivElement>(null);
 
   const [match, setMatch] = useState<Match | null>(null);
+  const [tournamentId, setTournamentId] = useState<string | null>(null);
   const [game, setGame] = useState(new Chess());
   const [whiteProfile, setWhiteProfile] = useState<Profile | null>(null);
   const [blackProfile, setBlackProfile] = useState<Profile | null>(null);
