@@ -149,6 +149,13 @@ export default function GameRoom() {
         { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${id}` },
         (payload) => {
           const updated = payload.new as Match;
+          if (updated.next_match_id) {
+            navigate(`/game/${updated.next_match_id}`);
+            return;
+          }
+          if (updated.rematch_requested_by !== match?.rematch_requested_by) {
+            setMatch(updated);
+          }
           if (lastMoveTimestampRef.current && updated.updated_at <= lastMoveTimestampRef.current) return;
           lastMoveTimestampRef.current = updated.updated_at;
           setMatch(updated);
@@ -173,9 +180,6 @@ export default function GameRoom() {
           setBlackTime(updated.black_time_remaining ?? 600);
           if (updated.status === "completed") {
             setShowGameOver(true);
-          }
-          if (updated.next_match_id) {
-            navigate(`/game/${updated.next_match_id}`);
           }
         }
       )
