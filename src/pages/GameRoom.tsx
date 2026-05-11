@@ -709,7 +709,7 @@ export default function GameRoom() {
         blackUsername={blackProfile.username}
         whiteElo={whiteProfile.elo_rating}
         blackElo={blackProfile.elo_rating}
-        onRematch={isSpectator ? () => navigate("/dashboard") : handleRematch}
+        onRematch={isSpectator ? () => navigate("/dashboard") : handleRematchRequest}
         onDashboard={() => navigate(tournamentId ? `/tournament/${tournamentId}` : "/dashboard")}
         rematchRequestedBy={match.rematch_requested_by ?? null}
         onAcceptRematch={handleAcceptRematch}
