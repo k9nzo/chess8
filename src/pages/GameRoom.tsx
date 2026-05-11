@@ -128,6 +128,13 @@ export default function GameRoom() {
       ]);
       setWhiteProfile(wp);
       setBlackProfile(bp);
+
+      const { data: tm } = await supabase
+        .from("tournament_matches")
+        .select("tournament_id")
+        .eq("match_id", id)
+        .maybeSingle();
+      setTournamentId(tm?.tournament_id ?? null);
     };
     fetchMatch();
   }, [id]);
