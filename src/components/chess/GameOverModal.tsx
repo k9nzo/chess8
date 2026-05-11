@@ -24,11 +24,12 @@ interface GameOverModalProps {
   onAcceptRematch?: () => void;
   onDeclineRematch?: () => void;
   isSpectator?: boolean;
+  tournamentId?: string | null;
 }
 
 export default function GameOverModal({
   open, result, winnerId, userId, whiteUsername, blackUsername, whiteElo, blackElo,
-  onRematch, onDashboard, rematchRequestedBy, onAcceptRematch, onDeclineRematch, isSpectator,
+  onRematch, onDashboard, rematchRequestedBy, onAcceptRematch, onDeclineRematch, isSpectator, tournamentId,
 }: GameOverModalProps) {
   const isDraw = result === "draw";
   const isWinner = winnerId === userId;
@@ -82,7 +83,7 @@ export default function GameOverModal({
           </div>
         </div>
 
-        {opponentRequested && !isSpectator && (
+        {!tournamentId && opponentRequested && !isSpectator && (
           <div className="mb-2 rounded-2xl border border-primary/40 bg-primary/10 p-4 text-center">
             <p className="text-sm font-semibold mb-3">Opponent wants a rematch!</p>
             <div className="flex gap-2">
@@ -97,17 +98,19 @@ export default function GameOverModal({
         )}
 
         <AlertDialogFooter className="flex-col gap-2 sm:flex-col">
-          {iRequested ? (
-            <Button disabled className="w-full font-semibold rounded-xl">
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Waiting for opponent…
-            </Button>
-          ) : !opponentRequested ? (
-            <Button onClick={onRematch} className="w-full font-semibold rounded-xl">
-              <RotateCcw className="h-4 w-4 mr-2" /> Request Rematch
-            </Button>
-          ) : null}
+          {!tournamentId && (
+            iRequested ? (
+              <Button disabled className="w-full font-semibold rounded-xl">
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Waiting for opponent…
+              </Button>
+            ) : !opponentRequested ? (
+              <Button onClick={onRematch} className="w-full font-semibold rounded-xl">
+                <RotateCcw className="h-4 w-4 mr-2" /> Request Rematch
+              </Button>
+            ) : null
+          )}
           <Button variant="outline" onClick={onDashboard} className="w-full rounded-xl">
-            <Home className="h-4 w-4 mr-2" /> Return to Dashboard
+            <Home className="h-4 w-4 mr-2" /> {tournamentId ? "Return to Bracket" : "Return to Dashboard"}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -29,6 +29,7 @@ export default function GameRoom() {
   const boardRef = useRef<HTMLDivElement>(null);
 
   const [match, setMatch] = useState<Match | null>(null);
+  const [tournamentId, setTournamentId] = useState<string | null>(null);
   const [game, setGame] = useState(new Chess());
   const [whiteProfile, setWhiteProfile] = useState<Profile | null>(null);
   const [blackProfile, setBlackProfile] = useState<Profile | null>(null);
@@ -127,6 +128,13 @@ export default function GameRoom() {
       ]);
       setWhiteProfile(wp);
       setBlackProfile(bp);
+
+      const { data: tm } = await supabase
+        .from("tournament_matches")
+        .select("tournament_id")
+        .eq("match_id", id)
+        .maybeSingle();
+      setTournamentId(tm?.tournament_id ?? null);
     };
     fetchMatch();
   }, [id]);
@@ -706,11 +714,12 @@ export default function GameRoom() {
         whiteElo={whiteProfile.elo_rating}
         blackElo={blackProfile.elo_rating}
         onRematch={isSpectator ? () => navigate("/dashboard") : handleRematch}
-        onDashboard={() => navigate("/dashboard")}
+        onDashboard={() => navigate(tournamentId ? `/tournament/${tournamentId}` : "/dashboard")}
         rematchRequestedBy={match.rematch_requested_by ?? null}
         onAcceptRematch={handleAcceptRematch}
         onDeclineRematch={handleDeclineRematch}
         isSpectator={isSpectator}
+        tournamentId={tournamentId}
       />
     </div>
   );
