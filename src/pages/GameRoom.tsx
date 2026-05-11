@@ -149,6 +149,11 @@ export default function GameRoom() {
         { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${id}` },
         (payload) => {
           const updated = payload.new as Match;
+          if (updated.next_match_id) {
+            navigate(`/game/${updated.next_match_id}`);
+            return;
+          }
+          setMatch(updated);
           if (lastMoveTimestampRef.current && updated.updated_at <= lastMoveTimestampRef.current) return;
           lastMoveTimestampRef.current = updated.updated_at;
           setMatch(updated);
@@ -173,11 +178,6 @@ export default function GameRoom() {
           setBlackTime(updated.black_time_remaining ?? 600);
           if (updated.status === "completed") {
             setShowGameOver(true);
-          }
-          // Auto-navigate both players when a rematch match is created
-          const nextId = (updated as any).next_match_id ?? updated.rematch_match_id;
-          if (nextId && nextId !== id) {
-            navigate(`/game/${nextId}`);
           }
         }
       )
@@ -535,7 +535,7 @@ export default function GameRoom() {
     toast({ title: "+30 seconds", description: `Added 30s to opponent's clock.` });
   };
 
-  const handleRematch = async () => {
+  const handleRematchRequest = async () => {
     if (!match || !user || isSpectator) return;
     const { error } = await supabase
       .from("matches")
@@ -545,18 +545,27 @@ export default function GameRoom() {
       toast({ title: "Failed to request rematch", description: error.message, variant: "destructive" });
       return;
     }
+    setMatch(prev => prev ? { ...prev, rematch_requested_by: user.id } : prev);
     toast({ title: "Rematch requested", description: "Waiting for opponent to accept." });
+  };
+
+  const handleDeclineRematch = async () => {
+    if (!match || isSpectator) return;
+    await supabase
+      .from("matches")
+      .update({ rematch_requested_by: null } as any)
+      .eq("id", match.id);
+    setMatch(prev => prev ? { ...prev, rematch_requested_by: null } : prev);
+    toast({ title: "Rematch declined" });
   };
 
   const handleAcceptRematch = async () => {
     if (!match || !user || isSpectator) return;
-    const opponentId = match.white_player_id === user.id ? match.black_player_id : match.white_player_id;
-    const colors = Math.random() > 0.5;
     const { data: newMatch, error } = await supabase
       .from("matches")
       .insert({
-        white_player_id: colors ? user.id : opponentId,
-        black_player_id: colors ? opponentId : user.id,
+        white_player_id: match.black_player_id,
+        black_player_id: match.white_player_id,
         status: "active",
         fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
         rated: match.rated,
@@ -569,18 +578,9 @@ export default function GameRoom() {
     }
     await supabase
       .from("matches")
-      .update({ next_match_id: newMatch.id, rematch_match_id: newMatch.id, rematch_requested_by: null } as any)
+      .update({ next_match_id: newMatch.id } as any)
       .eq("id", match.id);
     navigate(`/game/${newMatch.id}`);
-  };
-
-  const handleDeclineRematch = async () => {
-    if (!match || isSpectator) return;
-    await supabase
-      .from("matches")
-      .update({ rematch_requested_by: null } as any)
-      .eq("id", match.id);
-    toast({ title: "Rematch declined" });
   };
 
   const moveHistory = game.history();
@@ -713,7 +713,7 @@ export default function GameRoom() {
         blackUsername={blackProfile.username}
         whiteElo={whiteProfile.elo_rating}
         blackElo={blackProfile.elo_rating}
-        onRematch={isSpectator ? () => navigate("/dashboard") : handleRematch}
+        onRematch={isSpectator ? () => navigate("/dashboard") : handleRematchRequest}
         onDashboard={() => navigate(tournamentId ? `/tournament/${tournamentId}` : "/dashboard")}
         rematchRequestedBy={match.rematch_requested_by ?? null}
         onAcceptRematch={handleAcceptRematch}

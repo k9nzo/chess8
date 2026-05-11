@@ -1,4 +1,5 @@
 import { Crown, RotateCcw, Home, Check, X, Loader2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -31,6 +32,7 @@ export default function GameOverModal({
   open, result, winnerId, userId, whiteUsername, blackUsername, whiteElo, blackElo,
   onRematch, onDashboard, rematchRequestedBy, onAcceptRematch, onDeclineRematch, isSpectator, tournamentId,
 }: GameOverModalProps) {
+  const navigate = useNavigate();
   const isDraw = result === "draw";
   const isWinner = winnerId === userId;
 
@@ -109,9 +111,15 @@ export default function GameOverModal({
               </Button>
             ) : null
           )}
-          <Button variant="outline" onClick={onDashboard} className="w-full rounded-xl">
-            <Home className="h-4 w-4 mr-2" /> {tournamentId ? "Return to Bracket" : "Return to Dashboard"}
-          </Button>
+          {tournamentId ? (
+            <Button onClick={() => navigate(`/tournament/${tournamentId}`)} className="w-full rounded-xl">
+              <Home className="h-4 w-4 mr-2" /> Return to Bracket
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={onDashboard} className="w-full rounded-xl">
+              <Home className="h-4 w-4 mr-2" /> Return to Dashboard
+            </Button>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
