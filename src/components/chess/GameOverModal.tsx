@@ -24,11 +24,12 @@ interface GameOverModalProps {
   onAcceptRematch?: () => void;
   onDeclineRematch?: () => void;
   isSpectator?: boolean;
+  tournamentId?: string | null;
 }
 
 export default function GameOverModal({
   open, result, winnerId, userId, whiteUsername, blackUsername, whiteElo, blackElo,
-  onRematch, onDashboard, rematchRequestedBy, onAcceptRematch, onDeclineRematch, isSpectator,
+  onRematch, onDashboard, rematchRequestedBy, onAcceptRematch, onDeclineRematch, isSpectator, tournamentId,
 }: GameOverModalProps) {
   const isDraw = result === "draw";
   const isWinner = winnerId === userId;
