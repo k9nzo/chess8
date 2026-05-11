@@ -153,9 +153,7 @@ export default function GameRoom() {
             navigate(`/game/${updated.next_match_id}`);
             return;
           }
-          if (updated.rematch_requested_by !== match?.rematch_requested_by) {
-            setMatch(updated);
-          }
+          setMatch(updated);
           if (lastMoveTimestampRef.current && updated.updated_at <= lastMoveTimestampRef.current) return;
           lastMoveTimestampRef.current = updated.updated_at;
           setMatch(updated);
@@ -547,6 +545,7 @@ export default function GameRoom() {
       toast({ title: "Failed to request rematch", description: error.message, variant: "destructive" });
       return;
     }
+    setMatch(prev => prev ? { ...prev, rematch_requested_by: user.id } : prev);
     toast({ title: "Rematch requested", description: "Waiting for opponent to accept." });
   };
 
@@ -556,6 +555,7 @@ export default function GameRoom() {
       .from("matches")
       .update({ rematch_requested_by: null } as any)
       .eq("id", match.id);
+    setMatch(prev => prev ? { ...prev, rematch_requested_by: null } : prev);
     toast({ title: "Rematch declined" });
   };
 
