@@ -96,6 +96,17 @@ export default function GameRoom() {
   // Initial fetch
   useEffect(() => {
     if (!id) return;
+    // Reset per-match state when id changes (e.g., rematch navigation)
+    setShowGameOver(false);
+    setMatch(null);
+    setGame(new Chess());
+    setSelectedSquare(null);
+    setLegalMoveSquares([]);
+    setPreMove(null);
+    eloUpdatedRef.current = false;
+    timeoutFiredRef.current = false;
+    lastMoveTimestampRef.current = null;
+
     const fetchMatch = async () => {
       const { data: m } = await supabase.from("matches").select("*").eq("id", id).single();
       if (!m) return navigate("/dashboard");
@@ -111,12 +122,16 @@ export default function GameRoom() {
             const g = new Chess();
             g.load(m.fen);
             setGame(g);
+          } else {
+            setGame(new Chess());
           }
         }
       } else if (m.fen) {
         const g = new Chess();
         g.load(m.fen);
         setGame(g);
+      } else {
+        setGame(new Chess());
       }
       setWhiteTime(m.white_time_remaining ?? 600);
       setBlackTime(m.black_time_remaining ?? 600);
