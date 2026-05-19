@@ -320,6 +320,7 @@ export type Database = {
           bracket_size: number | null
           created_at: string
           description: string | null
+          ends_at: string | null
           host_id: string | null
           id: string
           join_code: string | null
@@ -332,6 +333,7 @@ export type Database = {
           bracket_size?: number | null
           created_at?: string
           description?: string | null
+          ends_at?: string | null
           host_id?: string | null
           id?: string
           join_code?: string | null
@@ -344,6 +346,7 @@ export type Database = {
           bracket_size?: number | null
           created_at?: string
           description?: string | null
+          ends_at?: string | null
           host_id?: string | null
           id?: string
           join_code?: string | null
