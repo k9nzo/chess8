@@ -218,6 +218,20 @@ export default function Tournaments() {
                 <Label className="text-xs text-muted-foreground">Description (optional)</Label>
                 <Input value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="Description" className="rounded-xl" />
               </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Duration (max 1 month)</Label>
+                <select
+                  value={newDurationDays}
+                  onChange={e => setNewDurationDays(Number(e.target.value))}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm h-10"
+                >
+                  <option value={1}>1 day</option>
+                  <option value={3}>3 days</option>
+                  <option value={7}>1 week (default)</option>
+                  <option value={14}>2 weeks</option>
+                  <option value={30}>1 month</option>
+                </select>
+              </div>
               <Button onClick={createTournament} disabled={creating || !newName.trim()} className="w-full rounded-xl">
                 Create Tournament
               </Button>
