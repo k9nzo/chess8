@@ -18,6 +18,7 @@ interface Tournament {
   host_id: string | null;
   status: string;
   bracket_size: number | null;
+  ends_at: string | null;
 }
 
 interface Registration {
@@ -424,6 +425,15 @@ export default function TournamentBracket() {
           </div>
           <p className="text-sm text-muted-foreground">Created by: <span className="font-semibold text-foreground">{hostUsername}</span></p>
           <p className="text-sm text-muted-foreground">{registrations.length} players • {tournament.status}</p>
+          {tournament.ends_at && (
+            <p className="text-sm text-muted-foreground mt-1">
+              {new Date(tournament.ends_at).getTime() < Date.now() ? (
+                <span className="font-semibold text-destructive">Ended</span>
+              ) : (
+                <>Ends <span className="font-semibold text-foreground">{new Date(tournament.ends_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span></>
+              )}
+            </p>
+          )}
           {champion && (
             <div className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-primary/15 border border-primary/30 px-5 py-3 animate-pulse-glow">
               <Crown className="h-6 w-6 text-primary" />
@@ -675,35 +685,26 @@ function MatchCard({
           <span className="font-semibold text-foreground">{match.player1_username}</span>
           <span className="ml-1 text-xs italic">— Bye</span>
         </div>
-      ) : isCompleted && (!match.player1_id || !match.player2_id) ? (
-        <>
-          <PlayerSlot
-            name={match.player1_id ? match.player1_username ?? "TBD" : "Removed"}
-            isWinner={Boolean(match.player1_id && match.winner_id === match.player1_id)}
-            isReady={false}
-            isPending={false}
-          />
-          <div className="text-center text-[10px] text-muted-foreground font-bold my-1 tracking-widest">FORFEIT</div>
-          <PlayerSlot
-            name={match.player2_id ? match.player2_username ?? "TBD" : "Removed"}
-            isWinner={Boolean(match.player2_id && match.winner_id === match.player2_id)}
-            isReady={false}
-            isPending={false}
-          />
-        </>
       ) : isCompleted && match.winner_id ? (
         <>
-          <PlayerSlot
-            name={
+          {(() => {
+            const isForfeit = !match.player1_id || !match.player2_id;
+            const winnerName =
               match.winner_id === match.player1_id
                 ? match.player1_username ?? "TBD"
-                : match.player2_username ?? "TBD"
-            }
-            isWinner={true}
-            isReady={false}
-            isPending={false}
-          />
-          <div className="text-center text-[10px] text-primary font-bold mt-1.5 tracking-widest">ADVANCED</div>
+                : match.player2_username ?? "TBD";
+            return (
+              <div className="rounded-xl bg-primary/15 ring-1 ring-primary/40 px-3 py-3 text-center shadow-[0_0_18px_hsl(var(--primary)/0.25)]">
+                <div className="flex items-center justify-center gap-1.5">
+                  <Trophy className="h-4 w-4 text-primary" />
+                  <span className="font-bold text-sm truncate">{winnerName}</span>
+                </div>
+                <div className="text-[10px] text-primary font-bold mt-1 tracking-widest">
+                  {isForfeit ? "FORFEIT WIN" : "ADVANCED"}
+                </div>
+              </div>
+            );
+          })()}
           {isHost && (
             <div className="flex gap-1.5 mt-2">
               <Button size="sm" variant="ghost" className="rounded-xl text-xs h-7 text-destructive" onClick={(e) => { e.stopPropagation(); onCancelResult(match); }}>

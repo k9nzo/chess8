@@ -1,96 +1,75 @@
+## Goal
 
+Two refinements to the tournament flow:
 
-# Security Fixes Plan — All 6 Findings
-
-## Summary
-
-Six security issues need to be resolved across database policies and application code. Here is the plan for each.
+1. When a player loses (or is removed) **the bracket MatchCard collapses to show only the surviving/advancing player** — no more "Removed / FORFEIT" with two slots, and no "X vs Y" lingering on completed cards. The bracket card is redesigned to look clean with a single centered winner. Losers stay visible in the bottom Participants grid (with strikethrough) per existing rule.
+2. The host can pick a **tournament duration** (default 1 week, hard cap 1 month) when creating a tournament. The end date is stored, shown on the bracket page, and enforced in the UI.
 
 ---
 
-## 1. Match Game State Tampering (matches_state_tamper + matches_update_game_integrity)
+## 1. Bracket — collapse losing/removed players
 
-**Problem**: Players can set `winner_id`, `status`, `result` on their own matches — claiming fraudulent wins.
+File: `src/pages/TournamentBracket.tsx` → `MatchCard`
 
-**Fix**: Replace the current UPDATE policy with one that includes a `WITH CHECK` clause preventing changes to `winner_id`, `status`, and `result` from the client. Players can still update `fen`, `pgn`, `current_turn`, timers, and `draw_offer_from`.
+Today a completed forfeit renders both `PlayerSlot`s with one labelled "Removed" plus a "FORFEIT" divider. A normal completed match already shows only the winner with an "ADVANCED" tag — that pattern is the target.
+
+Changes:
+- Merge the two completed branches into one: if `status === "completed"` and there is a `winner_id`, render **only the winner** using a larger, centered `PlayerSlot` styling (trophy icon, primary ring, "ADVANCED" or "FORFEIT WIN" subtitle depending on whether the loser slot is null).
+- Drop the "Removed" placeholder slot entirely.
+- Slight visual polish on the winner-only card: bigger font, centered name, primary glow, so the card doesn't look half-empty after a round resolves.
+- Host "Override" button stays available below the winner card.
+
+Participants grid at the bottom is **unchanged** — eliminated players remain listed with strikethrough (per the existing memory rule).
+
+No DB or query changes needed for this part — the data already supports it.
+
+---
+
+## 2. Tournament duration (default 1 week, max 1 month)
+
+### Database
+
+New migration adds one nullable column to `tournaments`:
 
 ```sql
-DROP POLICY "Players can update their matches" ON matches;
-CREATE POLICY "Players can update safe match fields" ON matches FOR UPDATE
-  USING (auth.uid() = white_player_id OR auth.uid() = black_player_id)
-  WITH CHECK (
-    winner_id IS NOT DISTINCT FROM (SELECT winner_id FROM matches m WHERE m.id = matches.id)
-    AND status IS NOT DISTINCT FROM (SELECT status FROM matches m WHERE m.id = matches.id)
-    AND result IS NOT DISTINCT FROM (SELECT result FROM matches m WHERE m.id = matches.id)
-  );
+ALTER TABLE public.tournaments
+  ADD COLUMN IF NOT EXISTS ends_at timestamptz;
 ```
 
-Then create a `SECURITY DEFINER` RPC function `end_match(match_id, winner, result_text)` that the client calls for resignations, timeouts, and checkmates. The game room code will be updated to call this RPC instead of directly updating those columns.
+No RLS changes needed (existing tournament policies cover it).
+
+### Create form — `src/pages/Tournaments.tsx`
+
+Add a duration selector in the "Host a Tournament" card with these presets:
+
+- 1 day
+- 3 days
+- **1 week (default)**
+- 2 weeks
+- 1 month (maximum)
+
+On submit, compute `ends_at = now() + selectedDuration` and include it in the insert. Reject anything > 30 days client-side (the preset list already enforces this; we also clamp defensively).
+
+### Display — `src/pages/TournamentBracket.tsx` + `src/pages/Tournaments.tsx`
+
+- On the bracket header, show "Ends {relative time} ({absolute date})" when `ends_at` is set.
+- On the Tournaments list cards, show the same end date next to the "Created by" line.
+- If `ends_at` is in the past, show a muted "Ended" badge. (No automatic match cancellation in this pass — just informational, to keep scope tight.)
+
+### Types
+
+`src/integrations/supabase/types.ts` is auto-regenerated after the migration; no manual edit.
 
 ---
 
-## 2. Profiles Email Exposure (profiles_email_public + profiles_email_public_exposure)
+## Files touched
 
-**Problem**: The `email` column on `profiles` is readable by anyone, leaking PII.
+- `supabase/migrations/<new>.sql` — add `ends_at` column
+- `src/pages/Tournaments.tsx` — duration picker + display
+- `src/pages/TournamentBracket.tsx` — collapsed winner-only MatchCard + end-date display
 
-**Fix**:
-- Drop the `email` column from `profiles` — it's redundant since emails live in `auth.users`.
-- Update the Login page to use a server-side RPC to look up email by username (security definer function) instead of querying profiles directly.
-- Remove any other client references to `profile.email`.
+## Out of scope
 
-```sql
--- RPC for username-to-email lookup (no email exposed to client)
-CREATE OR REPLACE FUNCTION public.get_email_by_username(lookup_username text)
-RETURNS text
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT email FROM auth.users u
-  JOIN public.profiles p ON p.user_id = u.id
-  WHERE p.username = lookup_username
-  LIMIT 1;
-$$;
-
-ALTER TABLE profiles DROP COLUMN email;
-```
-
-Update `handle_new_user()` trigger to stop inserting email. Update Login page to call the RPC.
-
----
-
-## 3. Realtime Channel Eavesdropping (realtime_no_rls + realtime_messages_no_rls)
-
-**Problem**: Any authenticated user can subscribe to any Realtime channel.
-
-**Fix**: Add RLS policies on `realtime.messages`. However, modifying the `realtime` schema is a Supabase-reserved schema and cannot be done via migrations. This finding will be marked as requiring infrastructure-level configuration that is not addressable from application code, with an explanation of the limitation.
-
----
-
-## 4. Friend Request Self-Acceptance (friends_update_status_escalation)
-
-**Problem**: The requester can update their own pending friend request to "accepted".
-
-**Fix**: Replace the UPDATE policy to only allow the addressee to update:
-
-```sql
-DROP POLICY "Users can update friendships they're part of" ON friends;
-CREATE POLICY "Addressee can accept or update friend requests" ON friends FOR UPDATE
-  USING (auth.uid() = addressee_id);
-```
-
----
-
-## Files Changed
-
-| File | Change |
-|---|---|
-| Migration SQL | All policy changes + RPC functions |
-| `src/pages/Login.tsx` | Use RPC for username lookup |
-| `src/pages/GameRoom.tsx` | Call `end_match` RPC for resign/timeout/checkmate |
-| `src/contexts/AuthContext.tsx` | Remove `email` from profile type references |
-| Security findings | Update realtime finding as infrastructure-level |
-
----
-
-## Database Migration (SQL for external Supabase)
-
-The full SQL will be provided in the implementation message covering all policy replacements, the `end_match` RPC, the `get_email_by_username` RPC, the email column drop, and the trigger update.
-
+- Auto-forfeiting unfinished matches when a tournament expires (can be a follow-up)
+- Editing duration after creation
+- Removing losers from the bottom Participants list (explicitly kept per prior decision)

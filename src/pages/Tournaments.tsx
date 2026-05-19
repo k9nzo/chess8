@@ -14,6 +14,7 @@ interface Tournament {
   name: string;
   description: string | null;
   starts_at: string | null;
+  ends_at: string | null;
   created_at: string;
   join_code: string | null;
   host_id: string | null;
@@ -59,6 +60,7 @@ export default function Tournaments() {
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newDurationDays, setNewDurationDays] = useState(7);
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [creating, setCreating] = useState(false);
 
@@ -107,18 +109,21 @@ export default function Tournaments() {
     if (!user || !newName.trim()) return;
     setCreating(true);
     const code = generateJoinCode();
+    const days = Math.min(Math.max(newDurationDays, 1), 30);
+    const endsAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     const { error } = await supabase.from("tournaments").insert({
       name: newName.trim(),
       description: newDesc.trim() || null,
       join_code: code,
       host_id: user.id,
       status: "lobby",
+      ends_at: endsAt,
     } as any);
     if (error) {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     } else {
       toast({ title: "Tournament created!", description: `Join code: ${code}` });
-      setNewName(""); setNewDesc("");
+      setNewName(""); setNewDesc(""); setNewDurationDays(7);
     }
     setCreating(false);
     fetchData();
@@ -213,6 +218,20 @@ export default function Tournaments() {
                 <Label className="text-xs text-muted-foreground">Description (optional)</Label>
                 <Input value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="Description" className="rounded-xl" />
               </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">Duration (max 1 month)</Label>
+                <select
+                  value={newDurationDays}
+                  onChange={e => setNewDurationDays(Number(e.target.value))}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2 text-sm h-10"
+                >
+                  <option value={1}>1 day</option>
+                  <option value={3}>3 days</option>
+                  <option value={7}>1 week (default)</option>
+                  <option value={14}>2 weeks</option>
+                  <option value={30}>1 month</option>
+                </select>
+              </div>
               <Button onClick={createTournament} disabled={creating || !newName.trim()} className="w-full rounded-xl">
                 Create Tournament
               </Button>
@@ -257,6 +276,14 @@ export default function Tournaments() {
                           const hostReg = registrations.find(r => r.user_id === t.host_id);
                           return hostReg?.username ?? "Host";
                         })()}</span></p>
+                        {t.ends_at && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {new Date(t.ends_at).getTime() < Date.now()
+                              ? <span className="font-semibold text-destructive">Ended</span>
+                              : <>Ends <span className="font-semibold text-foreground">{new Date(t.ends_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span></>
+                            }
+                          </p>
+                        )}
                         {t.join_code && (
                           <button onClick={() => copyCode(t.join_code!)} className="flex items-center gap-1 mt-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
                             <Copy className="h-3 w-3" /> Code: <span className="font-mono font-bold">{t.join_code}</span>
