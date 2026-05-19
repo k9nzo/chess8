@@ -425,6 +425,15 @@ export default function TournamentBracket() {
           </div>
           <p className="text-sm text-muted-foreground">Created by: <span className="font-semibold text-foreground">{hostUsername}</span></p>
           <p className="text-sm text-muted-foreground">{registrations.length} players • {tournament.status}</p>
+          {tournament.ends_at && (
+            <p className="text-sm text-muted-foreground mt-1">
+              {new Date(tournament.ends_at).getTime() < Date.now() ? (
+                <span className="font-semibold text-destructive">Ended</span>
+              ) : (
+                <>Ends <span className="font-semibold text-foreground">{new Date(tournament.ends_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span></>
+              )}
+            </p>
+          )}
           {champion && (
             <div className="mt-4 inline-flex items-center gap-2 rounded-2xl bg-primary/15 border border-primary/30 px-5 py-3 animate-pulse-glow">
               <Crown className="h-6 w-6 text-primary" />
