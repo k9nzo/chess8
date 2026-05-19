@@ -109,18 +109,21 @@ export default function Tournaments() {
     if (!user || !newName.trim()) return;
     setCreating(true);
     const code = generateJoinCode();
+    const days = Math.min(Math.max(newDurationDays, 1), 30);
+    const endsAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
     const { error } = await supabase.from("tournaments").insert({
       name: newName.trim(),
       description: newDesc.trim() || null,
       join_code: code,
       host_id: user.id,
       status: "lobby",
+      ends_at: endsAt,
     } as any);
     if (error) {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     } else {
       toast({ title: "Tournament created!", description: `Join code: ${code}` });
-      setNewName(""); setNewDesc("");
+      setNewName(""); setNewDesc(""); setNewDurationDays(7);
     }
     setCreating(false);
     fetchData();
