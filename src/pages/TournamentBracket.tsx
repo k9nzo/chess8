@@ -685,35 +685,26 @@ function MatchCard({
           <span className="font-semibold text-foreground">{match.player1_username}</span>
           <span className="ml-1 text-xs italic">— Bye</span>
         </div>
-      ) : isCompleted && (!match.player1_id || !match.player2_id) ? (
-        <>
-          <PlayerSlot
-            name={match.player1_id ? match.player1_username ?? "TBD" : "Removed"}
-            isWinner={Boolean(match.player1_id && match.winner_id === match.player1_id)}
-            isReady={false}
-            isPending={false}
-          />
-          <div className="text-center text-[10px] text-muted-foreground font-bold my-1 tracking-widest">FORFEIT</div>
-          <PlayerSlot
-            name={match.player2_id ? match.player2_username ?? "TBD" : "Removed"}
-            isWinner={Boolean(match.player2_id && match.winner_id === match.player2_id)}
-            isReady={false}
-            isPending={false}
-          />
-        </>
       ) : isCompleted && match.winner_id ? (
         <>
-          <PlayerSlot
-            name={
+          {(() => {
+            const isForfeit = !match.player1_id || !match.player2_id;
+            const winnerName =
               match.winner_id === match.player1_id
                 ? match.player1_username ?? "TBD"
-                : match.player2_username ?? "TBD"
-            }
-            isWinner={true}
-            isReady={false}
-            isPending={false}
-          />
-          <div className="text-center text-[10px] text-primary font-bold mt-1.5 tracking-widest">ADVANCED</div>
+                : match.player2_username ?? "TBD";
+            return (
+              <div className="rounded-xl bg-primary/15 ring-1 ring-primary/40 px-3 py-3 text-center shadow-[0_0_18px_hsl(var(--primary)/0.25)]">
+                <div className="flex items-center justify-center gap-1.5">
+                  <Trophy className="h-4 w-4 text-primary" />
+                  <span className="font-bold text-sm truncate">{winnerName}</span>
+                </div>
+                <div className="text-[10px] text-primary font-bold mt-1 tracking-widest">
+                  {isForfeit ? "FORFEIT WIN" : "ADVANCED"}
+                </div>
+              </div>
+            );
+          })()}
           {isHost && (
             <div className="flex gap-1.5 mt-2">
               <Button size="sm" variant="ghost" className="rounded-xl text-xs h-7 text-destructive" onClick={(e) => { e.stopPropagation(); onCancelResult(match); }}>
