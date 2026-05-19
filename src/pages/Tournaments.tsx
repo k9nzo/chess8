@@ -14,6 +14,7 @@ interface Tournament {
   name: string;
   description: string | null;
   starts_at: string | null;
+  ends_at: string | null;
   created_at: string;
   join_code: string | null;
   host_id: string | null;
