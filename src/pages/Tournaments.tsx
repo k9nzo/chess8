@@ -276,6 +276,14 @@ export default function Tournaments() {
                           const hostReg = registrations.find(r => r.user_id === t.host_id);
                           return hostReg?.username ?? "Host";
                         })()}</span></p>
+                        {t.ends_at && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {new Date(t.ends_at).getTime() < Date.now()
+                              ? <span className="font-semibold text-destructive">Ended</span>
+                              : <>Ends <span className="font-semibold text-foreground">{new Date(t.ends_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span></>
+                            }
+                          </p>
+                        )}
                         {t.join_code && (
                           <button onClick={() => copyCode(t.join_code!)} className="flex items-center gap-1 mt-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
                             <Copy className="h-3 w-3" /> Code: <span className="font-mono font-bold">{t.join_code}</span>
