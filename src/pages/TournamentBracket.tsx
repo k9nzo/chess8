@@ -18,6 +18,7 @@ interface Tournament {
   host_id: string | null;
   status: string;
   bracket_size: number | null;
+  ends_at: string | null;
 }
 
 interface Registration {
