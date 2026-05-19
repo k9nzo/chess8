@@ -60,6 +60,7 @@ export default function Tournaments() {
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newDurationDays, setNewDurationDays] = useState(7);
   const [joinCodeInput, setJoinCodeInput] = useState("");
   const [creating, setCreating] = useState(false);
 
