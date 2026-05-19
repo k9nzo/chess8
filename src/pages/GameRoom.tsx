@@ -249,6 +249,17 @@ export default function GameRoom() {
     timeoutFiredRef.current = false;
     timerRef.current = setInterval(() => {
       if (timeoutFiredRef.current) return;
+      // Hard 1-hour cap on total match duration — player whose turn it is loses by forfeit
+      if (match?.created_at) {
+        const elapsedMs = Date.now() - new Date(match.created_at).getTime();
+        if (elapsedMs >= 60 * 60 * 1000) {
+          if (!isSpectator) {
+            timeoutFiredRef.current = true;
+            handleTimeout(game.turn() === "w" ? "black" : "white");
+          }
+          return;
+        }
+      }
       if (game.turn() === "w") {
         setWhiteTime(prev => {
           if (prev <= 1) {
