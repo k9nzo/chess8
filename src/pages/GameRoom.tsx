@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { Chess, Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
@@ -15,6 +15,7 @@ import CapturedPieces from "@/components/chess/CapturedPieces";
 import GameActions from "@/components/chess/GameActions";
 import DrawOfferBanner from "@/components/chess/DrawOfferBanner";
 import { useToast } from "@/hooks/use-toast";
+import { restoreGame, tryMove, canAcceptRematch } from "@/lib/game-state";
 
 type Match = Tables<"matches"> & { draw_offer_from?: string | null; rematch_requested_by?: string | null; rematch_match_id?: string | null; next_match_id?: string | null };
 type Profile = Tables<"profiles">;
@@ -45,6 +46,11 @@ export default function GameRoom() {
   const lastMoveTimestampRef = useRef<string | null>(null);
   const eloUpdatedRef = useRef(false);
   const timeoutFiredRef = useRef(false);
+  const savingMoveRef = useRef(false);
+  const acceptingRematchRef = useRef(false);
+  const [rematchBusy, setRematchBusy] = useState(false);
+  const clockRef = useRef({ whiteTime, blackTime });
+  clockRef.current = { whiteTime, blackTime };
 
   // Determine if user is a spectator (not a player in this match)
   const isSpectator = match ? (user?.id !== match.white_player_id && user?.id !== match.black_player_id) : false;
@@ -58,16 +64,16 @@ export default function GameRoom() {
   const myTurnChar = playerColor === "white" ? "w" : "b";
   const isMyTurn = !isSpectator && match?.status === "active" && game.turn() === myTurnChar;
 
-  // Responsive board sizing
+  // Size to the actual board column, not the entire window.
   useEffect(() => {
-    const updateWidth = () => {
-      const w = Math.min(560, window.innerWidth - 16);
-      setBoardWidth(w);
-    };
-    updateWidth();
-    window.addEventListener("resize", updateWidth);
-    return () => window.removeEventListener("resize", updateWidth);
-  }, []);
+    const element = boardRef.current;
+    if (!element) return;
+    const resize = () => setBoardWidth(Math.min(560, Math.floor(element.clientWidth)));
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [match?.id, whiteProfile?.user_id, blackProfile?.user_id]);
 
   // (Removed auto-scroll on every move — was hijacking mobile viewport.)
 
@@ -96,6 +102,14 @@ export default function GameRoom() {
   // Initial fetch
   useEffect(() => {
     if (!id) return;
+    let cancelled = false;
+    setTournamentId(null);
+    setWhiteProfile(null);
+    setBlackProfile(null);
+    setRematchBusy(false);
+    acceptingRematchRef.current = false;
+    savingMoveRef.current = false;
+    setHighlightSquares({});
     // Reset per-match state when id changes (e.g., rematch navigation)
     setShowGameOver(false);
     setMatch(null);
@@ -109,49 +123,27 @@ export default function GameRoom() {
 
     const fetchMatch = async () => {
       const { data: m } = await supabase.from("matches").select("*").eq("id", id).single();
+      if (cancelled) return;
       if (!m) return navigate("/dashboard");
       setMatch(m as Match);
       lastMoveTimestampRef.current = m.updated_at;
-      if (m.pgn) {
-        try {
-          const g = new Chess();
-          g.loadPgn(m.pgn);
-          setGame(g);
-        } catch {
-          if (m.fen) {
-            const g = new Chess();
-            g.load(m.fen);
-            setGame(g);
-          } else {
-            setGame(new Chess());
-          }
-        }
-      } else if (m.fen) {
-        const g = new Chess();
-        g.load(m.fen);
-        setGame(g);
-      } else {
-        setGame(new Chess());
-      }
+      setGame(restoreGame(m.pgn, m.fen));
       setWhiteTime(m.white_time_remaining ?? 600);
       setBlackTime(m.black_time_remaining ?? 600);
       if (m.status === "completed") setShowGameOver(true);
 
-      const [{ data: wp }, { data: bp }] = await Promise.all([
+      const [{ data: wp }, { data: bp }, { data: tm }] = await Promise.all([
         supabase.from("profiles").select("*").eq("user_id", m.white_player_id).single(),
         supabase.from("profiles").select("*").eq("user_id", m.black_player_id).single(),
+        supabase.from("tournament_matches").select("tournament_id").eq("match_id", id).maybeSingle(),
       ]);
+      if (cancelled) return;
       setWhiteProfile(wp);
       setBlackProfile(bp);
-
-      const { data: tm } = await supabase
-        .from("tournament_matches")
-        .select("tournament_id")
-        .eq("match_id", id)
-        .maybeSingle();
       setTournamentId(tm?.tournament_id ?? null);
     };
     fetchMatch();
+    return () => { cancelled = true; };
   }, [id]);
 
   // Realtime subscription
@@ -164,31 +156,16 @@ export default function GameRoom() {
         { event: "UPDATE", schema: "public", table: "matches", filter: `id=eq.${id}` },
         (payload) => {
           const updated = payload.new as Match;
-          if (updated.next_match_id) {
+          if (updated.next_match_id && (updated.white_player_id === user?.id || updated.black_player_id === user?.id)) {
             navigate(`/game/${updated.next_match_id}`);
             return;
           }
           setMatch(updated);
+          if (updated.status === "completed") setShowGameOver(true);
           if (lastMoveTimestampRef.current && updated.updated_at <= lastMoveTimestampRef.current) return;
           lastMoveTimestampRef.current = updated.updated_at;
           setMatch(updated);
-          if (updated.pgn) {
-            try {
-              const g = new Chess();
-              g.loadPgn(updated.pgn);
-              setGame(g);
-            } catch {
-              if (updated.fen) {
-                const g = new Chess();
-                g.load(updated.fen);
-                setGame(g);
-              }
-            }
-          } else if (updated.fen) {
-            const g = new Chess();
-            g.load(updated.fen);
-            setGame(g);
-          }
+          if (!savingMoveRef.current) setGame(restoreGame(updated.pgn, updated.fen));
           setWhiteTime(updated.white_time_remaining ?? 600);
           setBlackTime(updated.black_time_remaining ?? 600);
           if (updated.status === "completed") {
@@ -205,9 +182,8 @@ export default function GameRoom() {
     if (!preMove || !isMyTurn || !match || match.status !== "active") return;
     const { from, to } = preMove;
     setPreMove(null);
-    setTimeout(() => {
-      executeMove(from, to);
-    }, 50);
+    const timer = setTimeout(() => executeMove(from, to), 50);
+    return () => clearTimeout(timer);
   }, [isMyTurn, preMove]);
 
   // Elo update on game completion
@@ -301,11 +277,11 @@ export default function GameRoom() {
     if (!match || match.status !== "active" || !isMyTurn || isSpectator) return;
     const interval = setInterval(() => {
       supabase.from("matches").update({
-        white_time_remaining: whiteTime, black_time_remaining: blackTime,
+        white_time_remaining: clockRef.current.whiteTime, black_time_remaining: clockRef.current.blackTime,
       }).eq("id", match.id).then();
     }, 10000);
     return () => clearInterval(interval);
-  }, [match?.id, match?.status, game.turn(), whiteTime, blackTime, isSpectator]);
+  }, [match?.id, match?.status, isMyTurn, isSpectator]);
 
   const handleTimeout = async (winner: "white" | "black") => {
     if (!match || !user || isSpectator) return;
@@ -322,7 +298,7 @@ export default function GameRoom() {
 
   const executeMove = useCallback(
     (sourceSquare: string, targetSquare: string) => {
-      if (!match || match.status !== "active" || !user || isSpectator) return false;
+      if (!match || match.status !== "active" || !user || isSpectator || savingMoveRef.current) return false;
 
       const piece = game.get(sourceSquare as Square);
       if (!piece) return false;
@@ -340,14 +316,9 @@ export default function GameRoom() {
         return true;
       }
 
-      const gameCopy = new Chess(game.fen());
-      try { gameCopy.loadPgn(game.pgn()); } catch {}
-
-      const isPromotion = piece.type === "p" &&
-        ((piece.color === "w" && targetSquare[1] === "8") || (piece.color === "b" && targetSquare[1] === "1"));
-
-      const move = gameCopy.move({ from: sourceSquare, to: targetSquare, promotion: isPromotion ? "q" : undefined });
-      if (!move) return false;
+      const gameCopy = tryMove(game, sourceSquare, targetSquare);
+      if (!gameCopy) return false;
+      savingMoveRef.current = true;
       setGame(gameCopy);
       setSelectedSquare(null);
       setLegalMoveSquares([]);
@@ -363,32 +334,31 @@ export default function GameRoom() {
         status = "completed"; result = "draw";
       }
 
-      if (status === "completed") {
-        supabase.rpc("end_match", {
-          p_match_id: match.id,
-          p_winner_id: winnerId,
-          p_result: result ?? "draw",
-          p_white_time: whiteTime,
-          p_black_time: blackTime,
-        }).then(({ error }) => {
-          if (error) console.error("Failed to end match:", error);
-        });
-        supabase.from("matches").update({
+      // Save the final board BEFORE ending the match; failed writes roll back.
+      const persist = async () => {
+        const { data: saved, error } = await supabase.from("matches").update({
           fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
           white_time_remaining: whiteTime, black_time_remaining: blackTime,
           draw_offer_from: null,
-        } as any).eq("id", match.id).then();
-      } else {
-        supabase.from("matches").update({
-          fen: gameCopy.fen(), pgn: gameCopy.pgn(), current_turn: gameCopy.turn(),
-          white_time_remaining: whiteTime, black_time_remaining: blackTime,
-          draw_offer_from: null,
-        } as any).eq("id", match.id).then(({ error }) => {
-          if (error) console.error("Failed to sync move:", error);
-        });
-      }
-
-      lastMoveTimestampRef.current = new Date().toISOString();
+        } as any).eq("id", match.id).eq("status", "active").select().single();
+        savingMoveRef.current = false;
+        if (error || !saved) {
+          setGame(game);
+          toast({ title: "Move not saved", description: "Please try your move again.", variant: "destructive" });
+          return;
+        }
+        lastMoveTimestampRef.current = saved.updated_at;
+        setMatch(saved as Match);
+        if (status === "completed") {
+          const { error: endError } = await supabase.rpc("end_match", {
+            p_match_id: match.id, p_winner_id: winnerId, p_result: result ?? "draw",
+            p_white_time: whiteTime, p_black_time: blackTime,
+          });
+          if (endError) toast({ title: "Could not finish game", description: endError.message, variant: "destructive" });
+          else { setMatch(prev => prev ? { ...prev, status: "completed", result, winner_id: winnerId } : prev); setShowGameOver(true); }
+        }
+      };
+      void persist();
       return true;
     },
     [game, match, user, playerColor, whiteTime, blackTime, isMyTurn, isSpectator]
@@ -483,8 +453,7 @@ export default function GameRoom() {
   );
 
   const handleResign = async () => {
-    if (!match || !user || isSpectator) return;
-    if (timerRef.current) clearInterval(timerRef.current);
+    if (!match || !user || isSpectator || match.status !== "active") return;
     const winnerId = match.white_player_id === user.id ? match.black_player_id : match.white_player_id;
     const { error } = await supabase.rpc("end_match", {
       p_match_id: match.id,
@@ -497,6 +466,9 @@ export default function GameRoom() {
       toast({ title: "Failed to resign", description: error.message, variant: "destructive" });
       return;
     }
+    if (timerRef.current) clearInterval(timerRef.current);
+    setMatch(prev => prev ? { ...prev, status: "completed", result: "resigned", winner_id: winnerId } : prev);
+    setShowGameOver(true);
     // Advance tournament bracket if this match belongs to one
     const { data: tm } = await supabase
       .from("tournament_matches")
@@ -562,7 +534,7 @@ export default function GameRoom() {
   };
 
   const handleRematchRequest = async () => {
-    if (!match || !user || isSpectator) return;
+    if (!match || !user || isSpectator || tournamentId || match.status !== "completed" || match.rematch_requested_by || match.next_match_id) return;
     const { error } = await supabase
       .from("matches")
       .update({ rematch_requested_by: user.id } as any)
@@ -576,17 +548,20 @@ export default function GameRoom() {
   };
 
   const handleDeclineRematch = async () => {
-    if (!match || isSpectator) return;
-    await supabase
+    if (!match || !canAcceptRematch(match, user?.id, tournamentId)) return;
+    const { error } = await supabase
       .from("matches")
       .update({ rematch_requested_by: null } as any)
       .eq("id", match.id);
+    if (error) { toast({ title: "Could not decline rematch", description: error.message, variant: "destructive" }); return; }
     setMatch(prev => prev ? { ...prev, rematch_requested_by: null } : prev);
     toast({ title: "Rematch declined" });
   };
 
   const handleAcceptRematch = async () => {
-    if (!match || !user || isSpectator) return;
+    if (!match || !canAcceptRematch(match, user?.id, tournamentId) || acceptingRematchRef.current) return;
+    acceptingRematchRef.current = true;
+    setRematchBusy(true);
     const { data: newMatch, error } = await supabase
       .from("matches")
       .insert({
@@ -599,17 +574,24 @@ export default function GameRoom() {
       .select()
       .single();
     if (error || !newMatch) {
+      acceptingRematchRef.current = false;
+      setRematchBusy(false);
       toast({ title: "Failed to start rematch", description: error?.message, variant: "destructive" });
       return;
     }
-    await supabase
+    const { error: linkError } = await supabase
       .from("matches")
       .update({ next_match_id: newMatch.id } as any)
       .eq("id", match.id);
+    if (linkError) {
+      acceptingRematchRef.current = false; setRematchBusy(false);
+      toast({ title: "Could not connect rematch", description: linkError.message, variant: "destructive" });
+      return;
+    }
     navigate(`/game/${newMatch.id}`);
   };
 
-  const moveHistory = game.history();
+  const moveHistory = useMemo(() => game.history(), [game]);
   const drawOfferFromOpponent = match?.draw_offer_from && match.draw_offer_from !== user?.id;
 
   if (!match || !whiteProfile || !blackProfile) {
@@ -636,7 +618,7 @@ export default function GameRoom() {
   }
 
   return (
-    <div className="min-h-screen bg-background overflow-x-hidden">
+    <div className="game-shell min-h-screen overflow-x-hidden">
       <nav className="border-b border-border/50 px-4 sm:px-6 py-3 flex items-center gap-3 bg-card/60 backdrop-blur-xl sticky top-0 z-50">
         <Button variant="ghost" size="sm" onClick={() => navigate("/dashboard")} className="rounded-xl">
           <ArrowLeft className="h-4 w-4 mr-1" /> Back
@@ -658,7 +640,8 @@ export default function GameRoom() {
         </div>
       </nav>
 
-      <div className="max-w-5xl mx-auto px-2 sm:px-6 py-4 sm:py-6">
+      <div className="max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-8">
+        <div className="mb-5 flex items-center justify-between"><div><p className="eyebrow">{tournamentId ? "TOURNAMENT MATCH" : match.rated ? "RATED MATCH" : "CASUAL MATCH"}</p><h1 className="mt-1 text-xl font-semibold tracking-tight">{isSpectator ? "A front-row seat." : "Make your next move."}</h1></div><span className="rounded-full border border-border bg-card/60 px-3 py-1.5 text-xs text-muted-foreground">{match.status === "active" ? isSpectator ? "Live game" : isMyTurn ? "Your turn" : "Opponent’s turn" : "Completed"}</span></div>
         <div className="flex flex-col lg:flex-row gap-4 sm:gap-6">
           <div className="flex-1 w-full max-w-[560px] mx-auto lg:mx-0">
             <div className="space-y-2 animate-reveal-up">
@@ -669,9 +652,11 @@ export default function GameRoom() {
                 <DrawOfferBanner onAccept={handleAcceptDraw} onDecline={handleDeclineDraw} />
               )}
 
-              <div ref={boardRef} className="rounded-2xl overflow-hidden shadow-2xl shadow-black/30 ring-1 ring-border/30 touch-manipulation select-none">
+              <div ref={boardRef} className="game-board-frame touch-manipulation select-none">
                 <Chessboard
+                  id={`board-${id}`}
                   position={game.fen()}
+                  arePiecesDraggable={!isSpectator && match.status === "active"}
                   onPieceDrop={onDrop}
                   onSquareClick={onSquareClick}
                   isDraggablePiece={isDraggablePiece}
@@ -690,7 +675,7 @@ export default function GameRoom() {
                   customSquareStyles={mergedHighlights}
                   customDropSquareStyle={{ boxShadow: "inset 0 0 1px 6px hsla(217, 91%, 60%, 0.5)" }}
                   snapToCursor={true}
-                  animationDuration={200}
+                  animationDuration={150}
                 />
               </div>
 
@@ -723,7 +708,7 @@ export default function GameRoom() {
             </div>
           </div>
           <div className="w-full lg:w-64 animate-reveal-up" style={{ animationDelay: "150ms" }}>
-            <div className="h-[480px]">
+            <div className="h-[240px] lg:h-[480px]">
               <MoveHistory moves={moveHistory} />
             </div>
           </div>
@@ -744,6 +729,7 @@ export default function GameRoom() {
         rematchRequestedBy={match.rematch_requested_by ?? null}
         onAcceptRematch={handleAcceptRematch}
         onDeclineRematch={handleDeclineRematch}
+        rematchBusy={rematchBusy}
         isSpectator={isSpectator}
         tournamentId={tournamentId}
       />

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -8,15 +8,15 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { initAnalytics, trackPageView } from "@/lib/analytics";
 import Landing from "./pages/Landing";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import Dashboard from "./pages/Dashboard";
-import GameRoom from "./pages/GameRoom";
-import Tournaments from "./pages/Tournaments";
-import TournamentBracket from "./pages/TournamentBracket";
-import NotFound from "./pages/NotFound";
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const Dashboard = lazy(() => import("./pages/Dashboard"));
+const GameRoom = lazy(() => import("./pages/GameRoom"));
+const Tournaments = lazy(() => import("./pages/Tournaments"));
+const TournamentBracket = lazy(() => import("./pages/TournamentBracket"));
+const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
 
@@ -40,8 +40,9 @@ const App = () => {
           <BrowserRouter>
             <RouteTracker />
             <AuthProvider>
-              <Routes>
+              <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-muted-foreground" role="status">Loading…</div>}><Routes>
                 <Route path="/" element={<Landing />} />
+                <Route path="/index" element={<Landing />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
@@ -51,7 +52,7 @@ const App = () => {
                 <Route path="/tournaments" element={<Tournaments />} />
                 <Route path="/tournament/:id" element={<TournamentBracket />} />
                 <Route path="*" element={<NotFound />} />
-              </Routes>
+              </Routes></Suspense>
             </AuthProvider>
           </BrowserRouter>
         </TooltipProvider>

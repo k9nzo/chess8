@@ -30,21 +30,17 @@ export default function Dashboard() {
     if (!user) return;
     refreshProfile();
     const fetchStats = async () => {
-      const { data: matches } = await supabase
-        .from("matches")
-        .select("winner_id")
-        .eq("status", "completed")
-        .or(`white_player_id.eq.${user.id},black_player_id.eq.${user.id}`);
-      if (matches) {
-        const wins = matches.filter(m => m.winner_id === user.id).length;
-        setStats({ gamesPlayed: matches.length, wins });
-      }
+      const [games, wins] = await Promise.all([
+        supabase.from("matches").select("id", { count: "exact", head: true }).eq("status", "completed").or(`white_player_id.eq.${user.id},black_player_id.eq.${user.id}`),
+        supabase.from("matches").select("id", { count: "exact", head: true }).eq("status", "completed").eq("winner_id", user.id),
+      ]);
+      if (!games.error && !wins.error) setStats({ gamesPlayed: games.count ?? 0, wins: wins.count ?? 0 });
     };
     fetchStats();
   }, [user]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || !finding) return;
     const heartbeat = setInterval(async () => {
       await supabase
         .from("match_queue")
@@ -60,7 +56,7 @@ export default function Dashboard() {
       window.removeEventListener("beforeunload", markOffline);
       markOffline();
     };
-  }, [user]);
+  }, [user, finding]);
 
   useEffect(() => {
     if (!user) return;
@@ -92,7 +88,7 @@ export default function Dashboard() {
         .eq("is_online", true)
         .gte("last_seen_at", thirtySecondsAgo)
         .limit(1)
-        .single();
+        .maybeSingle();
 
       if (queued) {
         const colors = Math.random() > 0.5;
@@ -112,17 +108,20 @@ export default function Dashboard() {
         if (match) navigate(`/game/${match.id}`);
         if (error) throw error;
       } else {
-        await supabase.from("match_queue").upsert({ user_id: user.id, is_online: true, last_seen_at: new Date().toISOString() });
+        const { error } = await supabase.from("match_queue").upsert({ user_id: user.id, is_online: true, last_seen_at: new Date().toISOString() });
+        if (error) throw error;
         toast({ title: "Searching for opponent…", description: "You'll be matched automatically." });
       }
     } catch (err: any) {
+      setFinding(false);
       toast({ title: "Error", description: err.message, variant: "destructive" });
     }
   };
 
   const cancelSearch = async () => {
     if (!user) return;
-    await supabase.from("match_queue").delete().eq("user_id", user.id);
+    const { error } = await supabase.from("match_queue").delete().eq("user_id", user.id);
+    if (error) { toast({ title: "Could not cancel search", description: error.message, variant: "destructive" }); return; }
     setFinding(false);
     toast({ title: "Search cancelled" });
   };
@@ -143,51 +142,53 @@ export default function Dashboard() {
   const winRate = stats.gamesPlayed > 0 ? Math.round((stats.wins / stats.gamesPlayed) * 100) : 0;
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="site-shell min-h-screen">
       <ChallengeNotifications userId={user.id} />
 
-      <nav className="border-b border-border/50 px-6 py-4 flex items-center justify-between bg-card/60 backdrop-blur-xl sticky top-0 z-50">
+      <nav className="site-nav">
         <Link to="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
           <Crown className="h-6 w-6 text-primary" />
           <span className="text-lg font-bold">chess8</span>
         </Link>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-1 sm:gap-3">
           <Link to="/tournaments">
             <Button variant="ghost" size="sm" className="rounded-xl">Tournaments</Button>
           </Link>
           <ThemeToggle />
-          <span className="text-sm text-muted-foreground">{profile.username}</span>
-          <Button variant="ghost" size="sm" onClick={handleSignOut} title="Logout" className="rounded-xl">
+          <span className="hidden text-sm text-muted-foreground sm:inline">{profile.username}</span>
+          <Button variant="ghost" size="sm" onClick={handleSignOut} aria-label="Log out" title="Logout" className="rounded-xl">
             <LogOut className="h-4 w-4" />
           </Button>
         </div>
       </nav>
 
       <div className="max-w-4xl mx-auto px-6 py-10">
+        <div className="lobby-welcome"><div><p className="eyebrow">YOUR CHESS CLUB</p><h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome back, {profile.username}.</h1><p className="mt-2 text-sm text-muted-foreground">A fresh board. A new challenge. Your next move.</p></div><Button asChild variant="outline" className="rounded-xl"><Link to="/tournaments"><Trophy className="mr-2 h-4 w-4" />Explore tournaments</Link></Button></div>
         {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-10 animate-reveal-up">
-          <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 shadow-lg">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+        <div className="grid grid-cols-3 gap-4 mb-10 animate-reveal-up">
+          <div className="rounded-2xl border border-border/50 bg-card/70 p-3 sm:p-5 shadow-sm">
+            <div className="flex items-center gap-2 text-muted-foreground text-[11px] sm:text-sm mb-1">
               <Trophy className="h-4 w-4" /> Rating
             </div>
-            <div className="text-3xl font-bold tabular-nums">{profile.elo_rating}</div>
+            <div className="text-2xl sm:text-3xl font-semibold tabular-nums">{profile.elo_rating}</div>
           </div>
-          <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 shadow-lg">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+          <div className="rounded-2xl border border-border/50 bg-card/70 p-3 sm:p-5 shadow-sm">
+            <div className="flex items-center gap-2 text-muted-foreground text-[11px] sm:text-sm mb-1">
               <Swords className="h-4 w-4" /> Games Played
             </div>
-            <div className="text-3xl font-bold tabular-nums">{stats.gamesPlayed}</div>
+            <div className="text-2xl sm:text-3xl font-semibold tabular-nums">{stats.gamesPlayed}</div>
           </div>
-          <div className="rounded-2xl border border-border/50 bg-card/70 backdrop-blur-xl p-5 shadow-lg">
-            <div className="flex items-center gap-2 text-muted-foreground text-sm mb-1">
+          <div className="rounded-2xl border border-border/50 bg-card/70 p-3 sm:p-5 shadow-sm">
+            <div className="flex items-center gap-2 text-muted-foreground text-[11px] sm:text-sm mb-1">
               <TrendingUp className="h-4 w-4" /> Win Rate
             </div>
-            <div className="text-3xl font-bold tabular-nums">{stats.gamesPlayed > 0 ? `${winRate}%` : "—"}</div>
+            <div className="text-2xl sm:text-3xl font-semibold tabular-nums">{stats.gamesPlayed > 0 ? `${winRate}%` : "—"}</div>
           </div>
         </div>
 
         {/* Find Match */}
-        <div className="mb-10 animate-reveal-up" style={{ animationDelay: "150ms" }}>
+        <div className="mb-10 rounded-2xl border border-border/60 bg-card/70 p-5 animate-reveal-up" style={{ animationDelay: "150ms" }}>
+          <h2 className="mb-1 text-xl font-semibold tracking-tight">Ready when you are.</h2><p className="mb-5 text-sm text-muted-foreground">Find a live opponent and let the game begin.</p>
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <Switch id="rated" checked={rated} onCheckedChange={setRated} />
@@ -199,14 +200,14 @@ export default function Dashboard() {
               {rated ? "Elo will be updated" : "Elo won't change"}
             </span>
           </div>
-          <AnimatePresence mode="wait">
+          <AnimatePresence mode="wait" initial={false}>
             {!finding ? (
               <motion.div
                 key="find"
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.97 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: 0.12 }}
               >
                 <Button
                   size="lg"
@@ -223,7 +224,7 @@ export default function Dashboard() {
                 initial={{ opacity: 0, scale: 0.97 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.97 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: 0.12 }}
                 className="flex gap-2"
               >
                 <Button

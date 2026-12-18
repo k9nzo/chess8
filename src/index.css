@@ -7,23 +7,23 @@
 @layer base {
   :root,
   .dark {
-    --background: 222 28% 8%;
+    --background: 224 35% 7%;
     --foreground: 210 20% 94%;
 
-    --card: 222 24% 11%;
+    --card: 223 30% 12%;
     --card-foreground: 210 20% 94%;
 
     --popover: 222 24% 11%;
     --popover-foreground: 210 20% 94%;
 
     --primary: 217 91% 60%;
-    --primary-foreground: 222 28% 8%;
+    --primary-foreground: 0 0% 100%;
 
     --secondary: 222 20% 16%;
     --secondary-foreground: 210 20% 88%;
 
     --muted: 222 18% 14%;
-    --muted-foreground: 215 14% 52%;
+    --muted-foreground: 216 17% 66%;
 
     --accent: 217 91% 60%;
     --accent-foreground: 222 28% 8%;
@@ -138,12 +138,12 @@
   from {
     opacity: 0;
     transform: translateY(16px);
-    filter: blur(4px);
+
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: blur(0);
+
   }
 }
 
@@ -168,7 +168,7 @@
 }
 
 .animate-reveal-up {
-  animation: reveal-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: reveal-up 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-pulse-glow {
@@ -199,4 +199,43 @@
 a[href*="lovable.dev"],
 div[class*="lovable-badge"] {
   display: none !important;
+}
+
+@layer components {
+  .site-shell { background: radial-gradient(ellipse at 75% 12%, hsl(var(--primary) / .09), transparent 48%), hsl(var(--background)); }
+  .site-nav { @apply mx-auto flex w-full max-w-6xl items-center justify-between gap-4 border-b border-border/50 px-6 py-5; }
+  .brand-lockup { @apply inline-flex items-center gap-2 text-xl font-bold tracking-tight; }
+  .brand-icon { @apply flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15 text-primary; }
+  .brand-dot { @apply -ml-2 text-primary; }
+  .eyebrow { @apply flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground; }
+  .landing-hero { @apply mx-auto grid max-w-6xl items-center gap-12 px-6 py-14 lg:grid-cols-2 lg:gap-16 lg:py-20; }
+  .hero-board-wrap { @apply mx-auto w-full max-w-[460px] rounded-2xl border border-border/70 bg-card/80 p-4 sm:p-5; box-shadow: 0 28px 80px hsl(var(--surface-sunken) / .45), 0 0 55px hsl(var(--primary) / .08); }
+  .preview-player { @apply mb-4 flex items-center gap-3; }
+  .preview-avatar { @apply flex h-10 w-10 items-center justify-center rounded-xl bg-secondary text-2xl; }
+  .preview-board { @apply grid grid-cols-8 overflow-hidden rounded-lg; aspect-ratio: 1; }
+  .preview-square { @apply relative flex items-center justify-center; }
+  .preview-dark { background: linear-gradient(145deg, hsl(var(--board-dark)), hsl(var(--board-dark) / .84)); }
+  .preview-light { background: hsl(var(--board-light)); }
+  .preview-square > span { font-family: Georgia, serif; font-size: clamp(25px, 4vw, 44px); line-height: 1; filter: drop-shadow(0 3px 2px hsl(var(--surface-sunken) / .35)); }
+  .preview-black-piece { color: hsl(224 35% 13%); }
+  .preview-white-piece { color: hsl(210 40% 99%); -webkit-text-stroke: 1px hsl(224 35% 30%); }
+  .preview-selected { box-shadow: inset 0 0 0 3px hsl(var(--primary) / .65); }
+  .rank-label, .file-label { position: absolute; font: 8px Inter, sans-serif; color: hsl(224 35% 20% / .65); }
+  .rank-label { left: 3px; top: 2px; } .file-label { right: 3px; bottom: 2px; }
+  .preview-bottom { @apply mt-4 flex flex-wrap items-center justify-between gap-2; }
+  .experience-section { @apply mx-auto max-w-6xl px-6 pb-16 pt-4; }
+  .experience-card { @apply rounded-2xl border border-border/60 bg-card/60 p-6 transition-colors hover:border-primary/40; }
+  .lobby-welcome { @apply mb-8 flex flex-wrap items-end justify-between gap-4; }
+  .game-shell { background: radial-gradient(ellipse at 40% 30%, hsl(var(--primary) / .07), transparent 60%), hsl(var(--background)); }
+  .game-board-frame { @apply overflow-hidden rounded-xl border border-border/70; box-shadow: 0 14px 45px hsl(var(--surface-sunken) / .4); overflow-anchor: none; }
+}
+@media (max-width: 640px) {
+  .site-nav { padding: 16px; }
+  .landing-hero { gap: 36px; padding: 40px 20px; }
+  .preview-square > span { font-size: 35px; }
+  .game-shell { overflow-anchor: none; }
+  .game-shell [data-radix-scroll-area-viewport] { overscroll-behavior: contain; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

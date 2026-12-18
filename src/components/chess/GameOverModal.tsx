@@ -26,11 +26,12 @@ interface GameOverModalProps {
   onDeclineRematch?: () => void;
   isSpectator?: boolean;
   tournamentId?: string | null;
+  rematchBusy?: boolean;
 }
 
 export default function GameOverModal({
   open, result, winnerId, userId, whiteUsername, blackUsername, whiteElo, blackElo,
-  onRematch, onDashboard, rematchRequestedBy, onAcceptRematch, onDeclineRematch, isSpectator, tournamentId,
+  onRematch, onDashboard, rematchRequestedBy, onAcceptRematch, onDeclineRematch, isSpectator, tournamentId, rematchBusy,
 }: GameOverModalProps) {
   const navigate = useNavigate();
   const isDraw = result === "draw";
@@ -89,10 +90,10 @@ export default function GameOverModal({
           <div className="mb-2 rounded-2xl border border-primary/40 bg-primary/10 p-4 text-center">
             <p className="text-sm font-semibold mb-3">Opponent wants a rematch!</p>
             <div className="flex gap-2">
-              <Button onClick={onAcceptRematch} className="flex-1 rounded-xl">
+              <Button disabled={rematchBusy} onClick={onAcceptRematch} className="flex-1 rounded-xl">
                 <Check className="h-4 w-4 mr-1.5" /> Accept
               </Button>
-              <Button variant="outline" onClick={onDeclineRematch} className="flex-1 rounded-xl">
+              <Button disabled={rematchBusy} variant="outline" onClick={onDeclineRematch} className="flex-1 rounded-xl">
                 <X className="h-4 w-4 mr-1.5" /> Decline
               </Button>
             </div>
@@ -100,7 +101,7 @@ export default function GameOverModal({
         )}
 
         <AlertDialogFooter className="flex-col gap-2 sm:flex-col">
-          {!tournamentId && (
+          {!tournamentId && !isSpectator && (
             iRequested ? (
               <Button disabled className="w-full font-semibold rounded-xl">
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Waiting for opponent…
